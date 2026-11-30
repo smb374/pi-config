@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "surfaces": [
+    "editor",
+    "sidebar",
+    "tool-cards"
+  ],
+  "composerMetadata": "minimal",
+  "focused": false,
+  "shortcuts": {
+    "sidebar": "f8"
+  },
+  "footer": "minimal",
+  "sidebarSections": {
+    "mcp": false
+  }
+}

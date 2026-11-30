@@ -23,6 +23,6 @@ test("settings template fields and render", () => {
   assert.equal(out.defaultModel, 'm"<&');
   assert.deepEqual(out.enabledModels, ["a/b"]);
   assert.equal(out.lastChangelogVersion, "9");
-  assert.equal(out.theme, "catppuccin-mocha");
+  assert.equal(out.theme, "catppuccin-mocha-lavender");
   assert.deepEqual(render(t, view).enabledModels, []);
 });
