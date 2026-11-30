@@ -1,17 +1,17 @@
 {
   "version": 1,
   "surfaces": [
+    "header",
     "editor",
     "sidebar",
-    "tool-cards"
+    "tool-cards",
+    "transcript"
   ],
   "composerMetadata": "minimal",
   "focused": false,
   "shortcuts": {
     "sidebar": "f8"
   },
-  "footer": "minimal",
-  "sidebarSections": {
-    "mcp": false
-  }
+  "toolStyle": "default",
+  "effortBorderColor": true
 }
