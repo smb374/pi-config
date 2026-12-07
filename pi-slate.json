@@ -10,7 +10,9 @@
   "composerMetadata": "minimal",
   "focused": false,
   "shortcuts": {
-    "sidebar": "f8"
+    "sidebar": "f8",
+    "copy-prompt": false,
+    "select-all": false
   },
   "toolStyle": "default",
   "effortBorderColor": true
