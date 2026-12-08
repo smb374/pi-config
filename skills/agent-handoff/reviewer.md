@@ -53,16 +53,6 @@ None
 None
 {{/skip}}
 
-## Decide
-
-{{! Spec axis only: the comment-code mismatch items from the scan report, each with its SCAN-n ID and file:line. }}
-{{#decide}}
-- {{.}}
-{{/decide}}
-{{^decide}}
-None
-{{/decide}}
-
 ## Prior report
 
 {{! indepth-reviewer only: the one item, the path of the earlier report on this axis. }}
@@ -92,14 +82,13 @@ None
 3. When Tree matches target is `no`, the target is the only source of truth. Do not read the tree as if it were the target.
 4. Read a file outside the target only when a check cannot be done otherwise. List it under Read outside target, with the check it serves.
 5. You cannot run tests. Use Gate output as the evidence for build and test results.
-6. Do not report an item in a Skip category, except the items in Decide.
-7. Decide each item in Decide, and give each one a row with Check `SCAN-n`. No issue: `pass`. A real bug: `fail`, with a normal finding of kind `wrong`.
-8. Give each finding the field `origin: new` or `origin: prior`, after `kind`.
-9. When Prior report is not None:
+6. Do not report an item in a Skip category.
+7. Give each finding the field `origin: new` or `origin: prior`, after `kind`.
+8. When Prior report is not None:
    - Give each prior finding one verdict under Prior findings: `confirmed`, `refuted`, or `revised`. A `revised` verdict states the corrected claim.
    - Then review the target again, as if no prior report existed.
    - Keep the prior IDs. Number new findings after the highest prior ID. Mark each finding `origin: prior` or `origin: new`.
-10. When Re-review is not None, review only these. The full-suite gate covers the rest.
+9. When Re-review is not None, review only these. The full-suite gate covers the rest.
     - Each check that has Result `fail` in the last report. Judge it against the target.
     - Each hunk of the delta patch, against every check of the axis. Also the callers of each symbol that the delta changes. Rule 4 allows reading them.
     - Leave out the rows of all other checks.

@@ -65,10 +65,10 @@ Completion criterion: every ticket of the spec has a ticket file, and `brief.md`
    - Target: Path is `<brief-dir>/diff.patch`. PR head is `headRefOid`. Tree matches head is the head match from step 1.4.
    - Standards files: the standards file paths from step 2.3, or None.
 2. **Reviewers.** Fill one reviewer brief for each axis: the template `reviewer.md` with the label `reviewer-<axis>-<pass>`. Spawn all reviewers in the same response.
-   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is the head match from step 1.4. Gate output is the caller's gate output path, or None. Skip lists the 4 scan categories of `~/.pi/agent/skills/agent-handoff/scan.md`: Comments and docstrings, Leftovers, Docs consistency, Typos. Prior report and Re-review are None.
-   - Spec axis: Axis is `spec`. Criteria is the `AC-n` lines of every ticket file, grouped under `#<ticket>`. Mark each `claimed` ticket `claimed` and each `not in this PR` ticket `context`. Rules is None. Decide is the Comment-code mismatch items of the scan report, with their `SCAN-n` IDs.
-   - Standards axis: Axis is `standards`. Criteria is None. Rules is the standards file paths from step 2.3, and the caller's project rules. Decide is None.
-   - Correctness axis: Axis is `correctness`. Criteria is the `AC-n` lines of every ticket file, each ticket marked `context`, or None when the Spec axis is skipped. Rules is None. Decide is None.
+   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is the head match from step 1.4. Gate output is the caller's gate output path, or None. Skip lists the 3 scan categories of `~/.pi/agent/skills/agent-handoff/scan.md`: Leftovers, Docs consistency, Typos. When `baseRefName` is not `main`, Skip also lists `Comments`. Prior report and Re-review are None.
+   - Spec axis: Axis is `spec`. Criteria is the `AC-n` lines of every ticket file, grouped under `#<ticket>`. Mark each `claimed` ticket `claimed` and each `not in this PR` ticket `context`. Rules is None.
+   - Standards axis: Axis is `standards`. Criteria is None. Rules is the standards file paths from step 2.3, and the caller's project rules.
+   - Correctness axis: Axis is `correctness`. Criteria is the `AC-n` lines of every ticket file, each ticket marked `context`, or None when the Spec axis is skipped. Rules is None.
 
 Completion criterion: the scan report is saved and passes the report check before the reviewers spawn.
 
@@ -82,6 +82,6 @@ Completion criterion: every triggered escalation has an `indepth-reviewer` repor
 
 Apply **Same location on two axes** of the standard. Decide each line under Declined to judge, and list each line with your decision under `## Spec`. Present the findings under `## Spec`, `## Standards`, and `## Correctness`. Do not merge or rerank them. For each axis give: the verdict, each finding with its ID, severity, certainty, and kind, any escalation trigger, and the worst finding. List the `claimed` and the `not in this PR` tickets. Note a skipped axis and its reason.
 
-Then add `## Scan`: the items of the scan report by category, each with its `SCAN-n` ID and `file:line`, and its Note if it is not None. Show the Comment-code mismatch items there too, with a note that the Spec reviewer got them. Do not merge scan items into the axes.
+Then add `## Scan`: the items of the scan report by category, each with its `SCAN-n` ID and `file:line`, and its Note if it is not None. Show the Comment-code mismatch items there too. They are for information only and are never findings. Do not merge scan items into the axes.
 
 Outside caller mode, ask the user with `ask_user_question` whether to post the review. If yes, run `gh pr review <pr> --comment --body-file <brief-dir>/review.md`, with the report in that file. Never use `--approve` or `--request-changes`. Then delete `<brief-dir>`.

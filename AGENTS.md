@@ -13,7 +13,8 @@
 - Fix root causes. Optimize for long-term maintenance cost.
 - Build for the requirements that exist today: one implementation, with compatibility or transition layers only when the task asks for them.
 - Build deep modules: hide complexity behind the smallest interface its callers need.
-- Comment only a why the code cannot show (including a `shortcut:` note on a deliberate scope limit). Cite its source (spec, doc file:line, ADR, issue) when one exists. Never write a comment to justify a workaround; fix the root cause or ask.
+- Comment only a why the code cannot show (including a `shortcut:` note on a deliberate scope limit). Put it directly above a top-level declaration, in 5 lines or fewer. Put no comments in bodies. Cite only `#N`, `ADR NNNN`, `Design NNNN`, or a `docs/...` path, with no line numbers. Never write a comment to justify a workaround; fix the root cause or ask.
+- Keep old comments. Delete only the comment lines that your change makes false, and never reword them. A top-level declaration that the ticket or plan names as a rewrite gets new comments.
 - Before you write a spec, a ticket, or a plan that extends existing code, read that code. In the same reply, report its design problems with file:line citations.
 
 ## Corrections

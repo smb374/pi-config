@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Implement flow
 
-You are **main**. You talk to the user, prepare the contract, run the subagents, gate their output, and commit. You do not write implementation code yourself. You may edit comments directly (step 9, **Comment-only**).
+You are **main**. You talk to the user, prepare the contract, run the subagents, gate their output, and commit. You do not write implementation code yourself.
 
 | Role             | Agent              | Job                                                      |
 | ---------------- | ------------------ | -------------------------------------------------------- |
@@ -156,7 +156,7 @@ Completion criterion: all recipes exit 0, and `verify.txt` holds their output.
 Ticket mode: review every unit. Spec mode: do not review a ticket unit. Go to step 10. Review only at an **interim review** point, and in step 11.
 
 1. **Run the reviewers.** Fill one reviewer brief for each axis: the template `reviewer.md` with the label `reviewer-<axis>-<pass>`, where `<pass>` counts review passes from 1. Spawn all reviewers in the same response. The review standard is `~/.agents/skills/code-review/SKILL.md`.
-   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is `yes`. Gate output is `<brief-dir>/verify.txt`. Skip, Decide, and Prior report are None.
+   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is `yes`. Gate output is `<brief-dir>/verify.txt`. Skip is `Comments` when the current branch is not `main`, and None otherwise. Prior report is None.
    - Re-review: None on pass 1. From pass 2, `<path of the last report on this axis>; delta <brief-dir>/delta-<pass>.patch`. The last report is the `indepth-reviewer` report when the axis had one (step 9). The reviewer then checks only the failed checks and the effect of the fix, because the gate runs the full suite on every pass.
    - Spec axis: Axis is `spec`. Criteria is the Criteria of the latest worker brief, each as `#<ticket> AC-n`, marked `claimed`. Rules is None.
    - Standards axis: Axis is `standards`. Criteria is the Criteria of the latest worker brief, each as `#<ticket> AC-n`, marked `context`, so the reviewer can tell asked-for behavior from an unasked change. Rules is the Project rules of the latest worker brief, with the standards file paths.
@@ -179,20 +179,13 @@ Run it after the commit of a ticket (step 10) when 3 tickets are committed since
 
 When an axis has an `indepth-reviewer` report, use it in place of the `reviewer` report for that axis.
 
-Classify each finding. A verify-gate failure is a finding too. Only findings with severity `blocker` or `fix` count. A `note` finding never starts a fix.
+Classify each finding. A verify-gate failure is a finding too. Only findings with severity `blocker` or `fix` count. A `note` finding never starts a fix. A comment finding counts only when the current branch is `main`.
 
 - **Green** (no counted finding on any axis, and the gate passes): go to step 10. In an interim review, go to item 5 of that section.
-- **Comment-only**: every counted finding asks to add, remove, or reword a comment, and the fix touches no code token. Fix it yourself. Do not write a brief and do not spawn a worker.
-  1. Edit the comments in the tree.
-  2. Run `git diff <base>` and confirm that the change since the last snapshot holds only comment lines. If it holds anything else, treat the findings as **Small**.
-  3. Go to step 7. The gate runs again, and a snapshot is taken for the next pass.
-  4. In step 8, re-review only the axes that had a comment finding, with Re-review set to the `delta-<pass>.patch`.
-
-  If comment findings come with other counted findings, treat all of them as **Small**, so that one editor at a time changes the tree.
 - **Small**: every counted finding stays inside the Criteria and the Scope of the worker brief. Copy the latest worker brief of the unit to the next label `worker-<n>`. Set Prior work to `<brief-dir>/diff.patch — fix`, and set Fix to the counted findings, quoted in full with their IDs, or to the failing gate output. Spawn a fresh worker with it. Then return to step 6.
 - **Big**: a finding changes ticket behavior, needs an amendment, touches a file outside Scope, reports a missing requirement, or is a security or data-loss risk. Present it to the user with your recommendation, and stop.
 
-**Fix cap**: at most 2 fix workers per unit (one stage, for a plan), counting verify-gate and review triggers together. Each interim review and the PR review (step 11) has its own cap of 2. A **Comment-only** fix does not count. When a third would be needed, present the open findings to the user and stop.
+**Fix cap**: at most 2 fix workers per unit (one stage, for a plan), counting verify-gate and review triggers together. Each interim review and the PR review (step 11) has its own cap of 2. When a third would be needed, present the open findings to the user and stop.
 
 ## 10. Commit
 
@@ -230,7 +223,7 @@ A stop (Big finding, fix cap, max turns, user rejection) keeps the work director
      - Plan, Answers, Caveats: None.
 
      Spawn a fresh worker with it, with `<brief-dir>` = `<work-dir>/review-fix-<k>/`. Run steps 6 and 7 on its result, with `<base>` = HEAD. Make one commit `fix: review findings` that references the spec, and push it. Then run pr-review in caller mode again (a re-run), and repeat from item 3.
-   - **Scan items** (the `## Scan` section) are not findings. Never sort them into Green, Small, or Big. Scan items alone never start a fix worker, never count against the fix cap, and never block Green. They enter a fix worker brief only through the Small item above. A `comment-code mismatch` item counts only through the Spec reviewer's finding, if it made one.
+   - **Scan items** (the `## Scan` section) are not findings. Never sort them into Green, Small, or Big. Scan items alone never start a fix worker, never count against the fix cap, and never block Green. They enter a fix worker brief only through the Small item above. A `comment-code mismatch` item never counts.
 
    **Fix cap**: at most 2 fix workers for the whole review. When a third would be needed, present the open findings to the user and stop.
 4. **Report.** Tell the user: the PR link, the commit SHA per ticket, the fix commits, the verify output, the review summary per axis with any escalation trigger (from each interim review and from `<pr-brief-dir>/findings.md`), the scan items that remain open in its `## Scan` section, and every amendment. Then delete `<work-dir>` and `<pr-brief-dir>`.

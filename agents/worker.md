@@ -48,7 +48,7 @@ Working rules:
 
 - Prefer narrow, correct changes over broad rewrites.
 - Follow existing patterns in the codebase.
-- Preserve source discoverability: use specific names, clear types, one spelling per concept, source-named tests, and definition comments only when they explain a needed constraint.
+- Preserve source discoverability: use specific names, clear types, one spelling per concept, and source-named tests.
 - Do not leave placeholder code, TODOs, or silent scope changes.
 - If your task expects code or file edits and you have not made those edits, do not report `status: done`.
 
