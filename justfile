@@ -13,6 +13,9 @@ typecheck:
 test:
     bun test
 
+test-one name:
+    bun test -t "{{name}}"
+
 check: fmt lint typecheck test
 
 setup:
