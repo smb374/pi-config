@@ -8,12 +8,12 @@
 
 ## Design
 
-- Before you write or change code, read the `ponytail` skill. These rules win on conflicts (no `shortcut:` workaround comments, use `cbmem`/`ffgrep` instead of `grep`, and report unfinished work with no separate closer).
+- Before you write or change code, read the `ponytail` skill. These rules win on conflicts (use `cbmem`/`ffgrep` instead of `grep`, and report unfinished work with no separate closer).
 - KISS. When the architecture grows bloated, stop and propose a simpler design.
 - Fix root causes. Optimize for long-term maintenance cost.
 - Build for the requirements that exist today: one implementation, with compatibility or transition layers only when the task asks for them.
 - Build deep modules: hide complexity behind the smallest interface its callers need.
-- Comment only a why the code cannot show. Cite its source (spec, doc file:line, ADR, issue) when one exists. Never write a comment to justify a workaround; fix the root cause or ask.
+- Comment only a why the code cannot show (including a `shortcut:` note on a deliberate scope limit). Cite its source (spec, doc file:line, ADR, issue) when one exists. Never write a comment to justify a workaround; fix the root cause or ask.
 - Before you write a spec, a ticket, or a plan that extends existing code, read that code. In the same reply, report its design problems with file:line citations.
 
 ## Corrections
