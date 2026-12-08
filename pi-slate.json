@@ -7,13 +7,15 @@
     "tool-cards",
     "transcript"
   ],
+  "effortBorderColor": true,
+  "showPid": true,
+  "density": "compact",
   "composerMetadata": "minimal",
+  "messageLength": "all",
   "focused": false,
   "shortcuts": {
     "sidebar": "f8",
     "copy-prompt": false,
     "select-all": false
-  },
-  "toolStyle": "default",
-  "effortBorderColor": true
+  }
 }
