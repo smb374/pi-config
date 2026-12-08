@@ -1,8 +1,8 @@
 // Two-line footer with ASCII icons. Layout adapted from pi-open-tui (MIT, OldSuns):
 // https://github.com/OldSuns/pi-open-tui/blob/main/extensions/open-tui/footer.ts
-//   L1: @cwd h host *branch [git counts] w worktree timer          # [bar] pct · used/window
-//   L2: M provider · model · ~effort    & ext statuses | ↑in ↓out c% | $cost
-//   L3: (ext statuses, right-aligned, only when they don't fit on L2)
+//   L1:   @ short-cwd h host [* HEAD] [git counts] w worktree          & ext statuses
+//   L2:   M provider/model:effort                                 ↓out | c% | $cost
+//   L3:   (& ext statuses, right-aligned, only when they don't fit on L1)
 import { execFile } from "node:child_process";
 import { hostname } from "node:os";
 import { basename, relative, sep } from "node:path";
@@ -10,14 +10,13 @@ import type { ExtensionAPI, ExtensionContext, Theme, ThemeColor } from "@earendi
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 type Git = {
-  branch?: string;
   detached: boolean;
   counts: [string, number, ThemeColor][];
   ahead: number;
   behind: number;
   worktree?: string;
 };
-type Seg = { text: string; compact?: string; priority: number; right?: boolean };
+type Seg = { text: string; compact?: string; priority: number };
 
 const HOST = hostname().split(".")[0] ?? "";
 
@@ -30,10 +29,9 @@ function readGit(cwd: string): Promise<Git | undefined> {
       for (const line of out.split("\n")) {
         if (line.startsWith("## ")) {
           g.detached = line.startsWith("## HEAD (no branch)");
-          const m = line.slice(3).match(/^(\S+?)(?:\.\.\.\S+)?(?: \[(.*)\])?$/);
-          if (!g.detached && m) g.branch = m[1];
-          g.ahead = Number(m?.[2]?.match(/ahead (\d+)/)?.[1] ?? 0);
-          g.behind = Number(m?.[2]?.match(/behind (\d+)/)?.[1] ?? 0);
+          const bracket = line.match(/\[([^\]]+)\]$/)?.[1];
+          g.ahead = Number(bracket?.match(/ahead (\d+)/)?.[1] ?? 0);
+          g.behind = Number(bracket?.match(/behind (\d+)/)?.[1] ?? 0);
         } else if (line.startsWith("# stash ")) n.S = Number(line.slice(8)) || 0;
         else if (line.length >= 3) {
           const [x, y] = line;
@@ -58,7 +56,7 @@ function readGit(cwd: string): Promise<Git | undefined> {
       };
       g.counts = Object.entries(n)
         .filter(([, c]) => c > 0)
-        .map(([k, c]) => [k, c, color[k]!]);
+        .map(([k, c]) => [k, c, color[k] ?? "muted"]);
       done(g);
     }),
   );
@@ -88,19 +86,21 @@ export const fmtTokens = (n: number) =>
         ? `${Math.round(n / 1e3)}k`
         : `${(n / 1e6).toFixed(1)}M`;
 
-export function fmtDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m ${s % 60}s`;
-}
-
-export const stress = (pct: number): ThemeColor => (pct >= 90 ? "error" : pct >= 70 ? "warning" : "accent");
-
-function tildePath(cwd: string): string {
-  const home = process.env.HOME;
+function tildePath(cwd: string, home = process.env.HOME): string {
   const rel = home ? relative(home, cwd) : "..";
   return rel === "" ? "~" : rel.startsWith("..") || rel.startsWith(sep) ? cwd : `~${sep}${rel}`;
+}
+
+export function shortenPath(cwd: string, home = process.env.HOME): string {
+  let p = tildePath(cwd, home);
+  while (p.length > 1 && p.endsWith(sep)) p = p.slice(0, -1);
+  const parts = p.split(sep);
+  if (parts.length <= 2) return p;
+  const last = parts.pop() ?? "";
+  return [
+    ...parts.map((seg) => (seg === "" || seg === "~" ? seg : [...seg].slice(0, seg.startsWith(".") ? 2 : 1).join(""))),
+    last,
+  ].join(sep);
 }
 
 // Keep SGR colours set by the extension; replace every other escape/control sequence with a space.
@@ -120,7 +120,7 @@ function cleanStatus(theme: Theme, text: string): string {
 function alignRight(left: string, right: string, width: number, theme: Theme): string {
   right = truncateToWidth(right, width, theme.fg("dim", "..."));
   const room = width - visibleWidth(right) - 1;
-  if (room <= 0) return right;
+  if (room <= 0) return " ".repeat(Math.max(0, width - visibleWidth(right))) + right;
   left = truncateToWidth(left, room, theme.fg("dim", "..."));
   return left + " ".repeat(width - visibleWidth(left) - visibleWidth(right)) + right;
 }
@@ -144,23 +144,25 @@ export function renderFooter(
   d: {
     cwd: string;
     git?: Git;
-    workingSince?: number;
-    lastDoneIn?: number;
-    ctxUsage?: { tokens: number; window: number; percent: number };
     provider?: string;
     model: string;
     effort?: string;
-    totals: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; hit?: number };
+    totals: { output: number; cacheRead: number; cacheWrite: number; cost: number; hit?: number };
     statuses: string[];
   },
 ): string[] {
   if (width <= 0) return [];
+  // 2-column horizontal inset aligns footer text with pi-slate's compact composer border and body.
+  const pad = width >= 8 ? 2 : 0;
+  const inner = width - pad * 2;
+  const inset = " ".repeat(pad);
   const fg = theme.fg.bind(theme);
   const dim = (t: string) => fg("dim", t);
+  const bar = ` ${dim("|")} `;
 
   // Line 1
   const segs: Seg[] = [];
-  const cwd = tildePath(d.cwd);
+  const cwd = shortenPath(d.cwd);
   const base = cwd.split(sep).filter(Boolean).at(-1) ?? cwd;
   segs.push({
     text: `${fg("mdLink", "@")} ${fg("accent", cwd)}`,
@@ -170,82 +172,45 @@ export function renderFooter(
   if (HOST) segs.push({ text: `${dim("h")} ${fg("accent", HOST)}`, priority: 1 });
   if (d.git) {
     const g = d.git;
-    const branch = (b: string) => (g.branch ? fg("mdLink", `* ${b}`) : fg("warning", "* HEAD"));
     const st = g.counts.map(([k, c, col]) => fg(col, `${k}${c}`));
     if (g.ahead && g.behind) st.push(fg("warning", `^v${g.ahead}/${g.behind}`));
     else if (g.ahead) st.push(fg("success", `^${g.ahead}`));
     else if (g.behind) st.push(fg("warning", `v${g.behind}`));
-    const counts = st.length ? ` ${dim("[")}${st.join(" ")}${dim("]")}` : "";
-    // Full branch name; cap it at 20 columns only when line 1 overflows.
-    segs.push({
-      text: branch(g.branch ?? "") + counts,
-      compact: branch(truncateToWidth(g.branch ?? "", 20, "...")) + counts,
-      priority: 3,
-    });
+    const counts = st.length ? `${dim("[")}${st.join(" ")}${dim("]")}` : "";
+    const gitText = [g.detached ? fg("warning", "* HEAD") : "", counts].filter(Boolean).join(" ");
+    if (gitText) segs.push({ text: gitText, priority: 3 });
     if (g.worktree) segs.push({ text: `${dim("w")} ${fg("accent", g.worktree)}`, priority: 2 });
   }
-  if (d.workingSince !== undefined)
-    segs.push({
-      text: `${fg("accent", "o")} ${dim("working")} ${fg("accent", fmtDuration(Date.now() - d.workingSince))}`,
-      priority: 2,
-    });
-  else if (d.lastDoneIn !== undefined)
-    segs.push({ text: `${fg("success", "+ done")} ${fg("text", fmtDuration(d.lastDoneIn))}`, priority: 2 });
-  if (d.ctxUsage && d.ctxUsage.window > 0) {
-    const { tokens, window, percent } = d.ctxUsage;
-    const c = stress(percent);
-    const pct = fg(c, `${percent.toFixed(1)}%`);
-    const filled = Math.max(0, Math.min(12, Math.round((percent / 100) * 12)));
-    const bar = `${dim("[")}${fg(c, "#".repeat(filled))}${dim("-".repeat(12 - filled))}${dim("]")}`;
-    segs.push({
-      text: `${fg(c, "#")} ${bar} ${pct} ${dim("·")} ${fg("text", fmtTokens(tokens))}${dim("/")}${fg("text", fmtTokens(window))}`,
-      compact: `${fg(c, "#")} ${pct}`,
-      priority: 4,
-      right: true,
-    });
-  }
-  const fitted = fit(segs, width);
-  const join = (right: boolean) =>
-    fitted
-      .filter((s) => !!s.right === right)
-      .map((s) => s.text)
-      .join(" ");
-  const line1 = alignRight(join(false), join(true), width, theme);
+  const statusText = d.statuses.length ? `${fg("mdLink", "&")} ${d.statuses.join(bar)}` : "";
+  const statusInline = !!statusText && fit(segs, inner - visibleWidth(statusText) - 1).length === segs.length;
+  const fitted1 = fit(segs, statusInline ? inner - visibleWidth(statusText) - 1 : inner);
+  const line1 = alignRight(fitted1.map((s) => s.text).join(" "), statusInline ? statusText : "", inner, theme);
 
   // Line 2
-  const model = [fg("mdLink", "M")];
-  if (d.provider) model.push(fg("muted", d.provider));
-  model.push(fg("text", d.model));
-  if (d.effort && d.effort !== "off") {
-    const effortColor = `thinking${d.effort[0]!.toUpperCase()}${d.effort.slice(1)}` as ThemeColor;
-    model.push(fg(effortColor, `~ ${d.effort}`));
-  }
-  const left2 = model.join(dim(" · "));
+  const effortSuffix =
+    d.effort && d.effort !== "off"
+      ? `${dim(":")}${fg(`thinking${d.effort.charAt(0).toUpperCase()}${d.effort.slice(1)}` as ThemeColor, d.effort)}`
+      : "";
+  const compactModel = `${fg("mdLink", "M")} ${fg("text", d.model)}${effortSuffix}`;
+  const fullModel = d.provider
+    ? `${fg("mdLink", "M")} ${fg("muted", `${d.provider}/`)}${fg("text", d.model)}${effortSuffix}`
+    : compactModel;
   const t = d.totals;
-  const bar = ` ${dim("|")} `;
-  const input =
-    t.cacheRead > 0
-      ? `${fmtTokens(t.input + t.cacheRead)} (U ${fmtTokens(t.input)} + R ${fmtTokens(t.cacheRead)})`
-      : fmtTokens(t.input);
-  const stats = [fg("accent", `↑ ${input}`), fg("success", `↓ ${fmtTokens(t.output)}`)];
+  const stats = [fg("success", `↓ ${fmtTokens(t.output)}`)];
   if ((t.cacheRead > 0 || t.cacheWrite > 0) && t.hit !== undefined)
     stats.push(fg(t.hit < 30 ? "error" : t.hit < 70 ? "warning" : "success", `c ${t.hit.toFixed(1)}%`));
   stats.push(fg("warning", `$ ${t.cost.toFixed(3)}`));
   const statsText = stats.join(bar);
-  const statusText = d.statuses.length ? `${fg("mdLink", "&")} ${d.statuses.join(bar)}` : "";
-  const withStatus = statusText ? `${statusText}${bar}${statsText}` : statsText;
-  const inline = visibleWidth(left2) + 1 + visibleWidth(withStatus) <= width;
-  const line2 = alignRight(left2, inline ? withStatus : statsText, width, theme);
-  return inline || !statusText ? [line1, line2] : [line1, line2, alignRight("", statusText, width, theme)];
+  const left2 = d.provider && visibleWidth(fullModel) + 1 + visibleWidth(statsText) > inner ? compactModel : fullModel;
+  const line2 = alignRight(left2, statsText, inner, theme);
+
+  const rows = statusInline || !statusText ? [line1, line2] : [line1, line2, alignRight("", statusText, inner, theme)];
+  return pad ? rows.map((r) => `${inset}${r}${inset}`) : rows;
 }
 
 export default function (pi: ExtensionAPI) {
   let git: Git | undefined;
-  let workingSince: number | undefined;
-  let lastDoneIn: number | undefined;
   let render: (() => void) | undefined;
-  let ticker: NodeJS.Timeout | undefined;
-  const stopTicker = () => ticker && clearInterval(ticker);
   let refreshCtx: ExtensionContext | undefined;
 
   const refreshGit = async () => {
@@ -259,7 +224,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_e, ctx) => {
     if (!ctx.hasUI) return;
     refreshCtx = ctx;
-    workingSince = lastDoneIn = undefined;
     ctx.ui.setFooter((tui, theme, footerData) => {
       render = () => tui.requestRender();
       const unsub = footerData.onBranchChange(() => void refreshGit());
@@ -276,7 +240,6 @@ export default function (pi: ExtensionAPI) {
         render(width: number): string[] {
           // ponytail: usage totals are recomputed per render; cache by entry count if long sessions lag.
           const totals = {
-            input: 0,
             output: 0,
             cacheRead: 0,
             cacheWrite: 0,
@@ -293,7 +256,6 @@ export default function (pi: ExtensionAPI) {
             if (!u) continue;
             const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
             const [inp, cr, cw] = [num(u.input), num(u.cacheRead), num(u.cacheWrite)];
-            totals.input += inp + cw;
             totals.output += num(u.output);
             totals.cacheRead += cr;
             totals.cacheWrite += cw;
@@ -301,7 +263,6 @@ export default function (pi: ExtensionAPI) {
             if (e.type === "message" && e.message.role === "assistant")
               totals.hit = inp + cr + cw > 0 ? (cr / (inp + cr + cw)) * 100 : undefined;
           }
-          const usage = ctx.getContextUsage();
           const statuses = [...footerData.getExtensionStatuses().entries()]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([, s]) => cleanStatus(theme, s))
@@ -309,15 +270,8 @@ export default function (pi: ExtensionAPI) {
           return renderFooter(theme, width, {
             cwd: ctx.sessionManager.getCwd(),
             git,
-            workingSince,
-            lastDoneIn,
-            ctxUsage: {
-              tokens: usage?.tokens ?? 0,
-              window: usage?.contextWindow ?? ctx.model?.contextWindow ?? 0,
-              percent: usage?.percent ?? 0,
-            },
             provider: ctx.model?.provider,
-            model: ctx.model?.name ?? ctx.model?.id ?? "no-model",
+            model: ctx.model?.id ?? ctx.model?.name ?? "no-model",
             effort: ctx.model?.reasoning ? pi.getThinkingLevel() : undefined,
             totals,
             statuses,
@@ -328,19 +282,7 @@ export default function (pi: ExtensionAPI) {
     void refreshGit();
   });
 
-  pi.on("agent_start", () => {
-    workingSince = Date.now();
-    lastDoneIn = undefined;
-    stopTicker();
-    ticker = setInterval(() => render?.(), 1000);
-    ticker.unref?.();
-  });
-  pi.on("agent_end", () => {
-    stopTicker();
-    if (workingSince !== undefined) lastDoneIn = Date.now() - workingSince;
-    workingSince = undefined;
-    void refreshGit();
-  });
+  pi.on("agent_end", () => void refreshGit());
   pi.on("tool_execution_end", () => void refreshGit());
   const rerender = () => render?.();
   pi.on("model_select", rerender);
@@ -349,7 +291,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_compact", rerender);
   pi.on("session_tree", rerender);
   pi.on("session_shutdown", () => {
-    stopTicker();
     refreshCtx = undefined;
   });
 }
