@@ -13,6 +13,13 @@
 {{! yes | no }}
 - Tree matches target: {{tree_matches}}
 
+## Base
+
+{{! Required. The branch the target diff is taken against. }}
+- Base branch: {{base_branch}}
+{{! Required. The full SHA of the commit the diff starts from. }}
+- Base commit: {{base_commit}}
+
 ## Criteria
 
 {{! The AC-n lines, each written as `#<ticket> AC-n`. Spec and plan axes: each ticket marked `claimed` or `context`. Standards and correctness axes: each ticket marked `context`. }}
@@ -25,7 +32,7 @@ None
 
 ## Rules
 
-{{! Standards axis: the standards file paths, and the project rules quoted with file:line, read at the base ref. Other axes: []. }}
+{{! Standards axis: the standards file paths, and the project rules quoted with file:line, read at the Base commit. Other axes: []. }}
 {{#rules}}
 - {{.}}
 {{/rules}}
@@ -80,6 +87,7 @@ None
 1. Read `~/.agents/skills/code-review/SKILL.md` before you start. It is the review standard: the axis rules, the flag bar, the finding fields, the probes, the verdict, and the axis report shape. On the plan axis, also read `~/.agents/skills/to-impl-plan/references/plan-review.md`. Its plan checks replace the axis rules of the standard. The rules below add the fields of this brief to the standard.
 2. Review only the axis in Axis.
 3. When Tree matches target is `no`, the target is the only source of truth. Do not read the tree as if it were the target.
+3a. Base branch and Base commit are both required. When either is missing or empty, stop and reply with `status: failed` and the reason.
 4. Read a file outside the target only when a check cannot be done otherwise. List it under Read outside target, with the check it serves.
 5. You cannot run tests. Use Gate output as the evidence for build and test results.
 6. Do not report an item in a Skip category.
