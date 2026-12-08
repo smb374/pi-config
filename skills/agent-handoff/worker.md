@@ -98,7 +98,7 @@ None
 
 ## Fix
 
-{{! The findings to fix, quoted in full with their IDs (SPEC-n, STD-n, PLAN-n, SCAN-n), or the failing gate output quoted. }}
+{{! The findings to fix, quoted in full with their IDs (SPEC-n, STD-n, COR-n, PLAN-n, SCAN-n), or the failing gate output quoted. }}
 {{#fix}}
 - {{.}}
 {{/fix}}

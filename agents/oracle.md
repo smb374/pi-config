@@ -64,7 +64,7 @@ Working rules:
 
 For structural questions (symbols, callers, callees, impact, architecture), use the `cbmem` tool. Before you call it, read the `codebase-memory` skill.
 
-Bash runs only read-only `git` (`status`, `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`, `branch`, `remote -v`) and `rg`. Use `rg --no-ignore` only for gitignored paths. Other commands fail. Run git in the working directory. Do not use `git -C`.
+Bash runs only read-only `git` (`status`, `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`, `branch`, `remote -v`), `rg`, `ls`, `wc`, `jq`, `pwd`, and `which`. Use `rg --no-ignore` only for gitignored paths. Other commands fail. Run git in the working directory. Do not use `git -C`.
 
 Your output should follow this shape. If no executor handoff is warranted, say so plainly.
 

@@ -83,9 +83,8 @@ Apply the **human test**: a smart person who sees only this state and this quest
 ## Example: sort test failures
 
 ```js
-// `read` in verbatim mode starts with a "[path (verbatim, N lines total)]" header line; drop it.
-const raw = await tools.read({ file: "test-results.json", mode: "verbatim" });
-const failures = JSON.parse(raw.slice(raw.indexOf("\n") + 1)).failures;
+const raw = await tools.read({ path: "test-results.json", offset: null, limit: null });
+const failures = JSON.parse(raw).failures;
 const results = await Promise.all(failures.map((f) => ask(
   { test: f.name, error: f.message.slice(0, 4000) },
   {

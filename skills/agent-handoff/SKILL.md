@@ -11,7 +11,7 @@ Brief templates for the Pi subagents. Render them with the `handoff` skill: `~/.
 | ------------- | ------------------------------ | ----------------------------------------------------------- |
 | `worker.md`   | `worker`                       | Implement or fix code                                       |
 | `reviewer.md` | `reviewer`, `indepth-reviewer` | Review one axis: spec, standards, correctness, or plan      |
-| `scout.md`    | `scout`                        | Gather facts in one area: code-map, references, conventions |
+| `scout.md`    | `scout`                        | Gather facts in one area: code-map, references, conventions, risks |
 | `scan.md`     | `scout`                        | Scan a PR diff for small items (pr-review)                  |
 
 All paths are under `~/.pi/agent/skills/agent-handoff/`.

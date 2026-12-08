@@ -172,7 +172,7 @@ export default function (pi: ExtensionAPI) {
       "For any structural code question (where a symbol is defined, what exists, how code connects), use cbmem before ffgrep, fffind, or read: search_graph to find symbols, trace_path for callers and callees, get_code_snippet to read one symbol instead of the whole file.",
       "Use ffgrep/fffind/read for literal text, config, docs, non-code files, and edits in files you already know.",
       "If cbmem returns nothing for a symbol you expect, check with ffgrep before you conclude that it does not exist.",
-      "cbmem resolves the project from the current git root. Do not pass a project.",
+      "cbmem resolves the project from the current git root. Omit project unless you must query another repo.",
       "Before you change a function signature or behavior, use cbmem trace_path with direction inbound to see the impact.",
       "Use cbmem query_graph when search_graph and trace_path cannot express the question. Call get_graph_schema to see labels and edge types.",
       "Before you call cbmem (especially query_graph Cypher), read the codebase-memory skill. It names the codebase-memory-mcp tools; call each one as cbmem {tool, args}.",

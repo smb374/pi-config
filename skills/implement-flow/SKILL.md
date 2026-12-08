@@ -108,7 +108,7 @@ Fill the worker brief: the template `worker.md` with the label `worker-1` (`work
 - Caveats: from the `risks` report. Write each fact that has a file:line as `<risk> → <action>; <file:line>`. Write the action as one concrete step for the worker. Drop a fact with no file:line, and a fact with no clear action. Use None when nothing is left.
 - Plan, Prior work, Fix, Answers: None.
 
-With a plan file from `plan-ticket-impl`, no scout ran:
+With a plan file from `plan-ticket-impl`, only the `risks` scout ran:
 
 - Task: the ticket ID, the stage number, and the stage name.
 - Criteria: only the ACs that stage `<N>` covers.
@@ -190,7 +190,7 @@ Classify each finding. A verify-gate failure is a finding too. Only findings wit
 
   If comment findings come with other counted findings, treat all of them as **Small**, so that one editor at a time changes the tree.
 - **Small**: every counted finding stays inside the Criteria and the Scope of the worker brief. Copy the latest worker brief of the unit to the next label `worker-<n>`. Set Prior work to `<brief-dir>/diff.patch — fix`, and set Fix to the counted findings, quoted in full with their IDs, or to the failing gate output. Spawn a fresh worker with it. Then return to step 6.
-- **Big**: a finding changes ticket behavior, needs an amendment, touches a file outside Scope, or reports a missing requirement. Present it to the user with your recommendation, and stop.
+- **Big**: a finding changes ticket behavior, needs an amendment, touches a file outside Scope, reports a missing requirement, or is a security or data-loss risk. Present it to the user with your recommendation, and stop.
 
 **Fix cap**: at most 2 fix workers per unit (one stage, for a plan), counting verify-gate and review triggers together. Each interim review and the PR review (step 11) has its own cap of 2. A **Comment-only** fix does not count. When a third would be needed, present the open findings to the user and stop.
 

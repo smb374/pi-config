@@ -8,7 +8,7 @@
 
 ## Design
 
-- Before you write or change code, read the `ponytail` skill.
+- Before you write or change code, read the `ponytail` skill. These rules win on conflicts (no `shortcut:` workaround comments, use `cbmem`/`ffgrep` instead of `grep`, and report unfinished work with no separate closer).
 - KISS. When the architecture grows bloated, stop and propose a simpler design.
 - Fix root causes. Optimize for long-term maintenance cost.
 - Build for the requirements that exist today: one implementation, with compatibility or transition layers only when the task asks for them.
@@ -34,7 +34,7 @@
 - Find project commands in this order: project AGENTS.md → `just`/`make` targets → package scripts → the underlying tool. Read a target before its first use.
 - Use the package manager from the lockfile. Outside a project, use `bun`/`bunx` for TS/JS.
 - Chain with `&&` only when a later command depends on an earlier one. Run independent commands in separate messages, or in order with `await` in codemode.
-- Get the date from `date`.
+- Get the date from `date` when you have `bash`.
 - Call MCP tools through `codemode`; find them with `searchTools()`.
 
 ## Classifiers
@@ -43,7 +43,7 @@
 
 ## Verification
 
-- After editing, run the formatter and lint auto-fix on the changed files only; all formatting comes from tools. Ask me before you hand-fix what the tools leave behind.
+- After editing, run the formatter and lint auto-fix on the changed files (or through the project's `just`/`make` target); all formatting comes from tools. Ask me before you hand-fix what the tools leave behind.
 - Done means green: format → lint auto-fix → typecheck → test all pass, rerun after every fix.
 - When the change has a runnable entry point (CLI, app, UI, script), run it. Report the exact command and the output lines that prove the behavior. For UI, give the screenshot path. Otherwise report `unverified: <reason>`.
 - Claim only what you ran. Report anything you could not run as unverified.

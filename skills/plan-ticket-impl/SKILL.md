@@ -22,7 +22,7 @@ Read `~/.pi/agent/skills/agent-handoff/SKILL.md`, and follow its **Spawn with a 
    - Axis: `plan`.
    - Target: Path is `<plan>`. Tree matches target is `yes`.
    - Criteria: the acceptance criteria of the ticket, as `AC-1` … `AC-n`, under the ticket ID, marked `claimed`.
-   - Rules, Gate output, Skip, Decide, Prior report: None.
+   - Rules, Gate output, Skip, Decide, Prior report, Re-review: None.
 2. Spawn `reviewer` with the brief. Only findings with severity `blocker` or `fix` count. When no counted finding exists, go to step 3.
 3. Fix each counted finding in the values file, and render the plan again as in step 4 of `to-impl-plan`. When a fix needs a decision from the user, ask with `ask_user_question`.
 4. Copy the brief to the label `reviewer-plan-2`, and spawn one fresh `reviewer` with it.

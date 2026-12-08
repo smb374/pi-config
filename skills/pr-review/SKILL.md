@@ -65,7 +65,7 @@ Completion criterion: every ticket of the spec has a ticket file, and `brief.md`
    - Target: Path is `<brief-dir>/diff.patch`. PR head is `headRefOid`. Tree matches head is the head match from step 1.4.
    - Standards files: the standards file paths from step 2.3, or None.
 2. **Reviewers.** Fill one reviewer brief for each axis: the template `reviewer.md` with the label `reviewer-<axis>-<pass>`. Spawn all reviewers in the same response.
-   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is the head match from step 1.4. Gate output is the caller's gate output path, or None. Skip lists the 4 scan categories of `~/.pi/agent/skills/agent-handoff/scan.md`: Comments and docstrings, Leftovers, Docs consistency, Typos. Prior report is None.
+   - Every axis: Target path is `<brief-dir>/diff.patch`. Tree matches target is the head match from step 1.4. Gate output is the caller's gate output path, or None. Skip lists the 4 scan categories of `~/.pi/agent/skills/agent-handoff/scan.md`: Comments and docstrings, Leftovers, Docs consistency, Typos. Prior report and Re-review are None.
    - Spec axis: Axis is `spec`. Criteria is the `AC-n` lines of every ticket file, grouped under `#<ticket>`. Mark each `claimed` ticket `claimed` and each `not in this PR` ticket `context`. Rules is None. Decide is the Comment-code mismatch items of the scan report, with their `SCAN-n` IDs.
    - Standards axis: Axis is `standards`. Criteria is None. Rules is the standards file paths from step 2.3, and the caller's project rules. Decide is None.
    - Correctness axis: Axis is `correctness`. Criteria is the `AC-n` lines of every ticket file, each ticket marked `context`, or None when the Spec axis is skipped. Rules is None. Decide is None.
