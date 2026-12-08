@@ -11,6 +11,7 @@
   "showPid": true,
   "density": "compact",
   "composerMetadata": "minimal",
+  "footer": "minimal",
   "messageLength": "all",
   "focused": false,
   "shortcuts": {
