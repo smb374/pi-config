@@ -3,7 +3,7 @@
 // and so that subagents (which load extensions but not MCP) get the same tool.
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
@@ -17,6 +17,68 @@ const AUTO_INDEX_MAX_FILES = 5000;
 
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void };
 type McpResult = { content?: { type: string; text?: string }[]; structuredContent?: any; isError?: boolean };
+type PermissionsService = {
+  registerToolAccessExtractor(
+    toolName: string,
+    extractor: (input: Record<string, unknown>) => string | undefined,
+  ): () => void;
+  registerToolInputFormatter(
+    toolName: string,
+    formatter: (input: Record<string, unknown>) => string | undefined,
+  ): () => void;
+};
+
+const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
+
+function permissionsService(sessionId: string): PermissionsService | undefined {
+  const services = (globalThis as Record<symbol, unknown>)[SERVICES_KEY];
+  return services instanceof Map ? (services.get(sessionId) as PermissionsService | undefined) : undefined;
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function argsRecord(input: Record<string, unknown>): Record<string, unknown> {
+  const raw = input.args;
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+export function extractCbmemPath(
+  input: Record<string, unknown>,
+  roots: ReadonlyMap<string, string>,
+): string | undefined {
+  const args = argsRecord(input);
+  const repoPath = nonEmptyString(args.repo_path);
+  if (repoPath) return repoPath;
+  const filePath = nonEmptyString(args.file_path);
+  const project = nonEmptyString(args.project);
+  const projectRoot = project ? roots.get(project) : undefined;
+  if (filePath) {
+    if (isAbsolute(filePath) || filePath === "~" || filePath.startsWith("~/") || !projectRoot) return filePath;
+    return join(projectRoot, filePath);
+  }
+  return projectRoot;
+}
+
+export function formatCbmemInput(input: Record<string, unknown>): string | undefined {
+  const tool = nonEmptyString(input.tool);
+  if (!tool) return undefined;
+  const args = argsRecord(input);
+  const repoPath = nonEmptyString(args.repo_path);
+  if (repoPath) return `running ${tool} on ${repoPath}`;
+  const filePath = nonEmptyString(args.file_path);
+  const project = nonEmptyString(args.project);
+  if (filePath) return project ? `running ${tool} on ${filePath} in ${project}` : `running ${tool} on ${filePath}`;
+  if (project) return `running ${tool} in project ${project}`;
+  const qualified = nonEmptyString(args.qualified_name);
+  if (qualified) return `running ${tool} for ${qualified}`;
+  const fn = nonEmptyString(args.function_name);
+  if (fn) return `running ${tool} for ${fn}`;
+  return `running ${tool}`;
+}
 
 let proc: ChildProcessWithoutNullStreams | undefined;
 let ready: Promise<void> | undefined;
@@ -90,17 +152,26 @@ const text = (r: McpResult) => (r.content ?? []).map((c) => c.text ?? "").join("
 
 // git root -> project name. Only successful lookups are cached.
 const projects = new Map<string, string>();
+// shortcut: explicit args.project resolves to a disk path after list_projects runs once in this process.
+const projectRoots = new Map<string, string>();
+
+function recordProjects(result: McpResult) {
+  for (const p of result.structuredContent?.projects ?? []) {
+    if (typeof p?.name === "string" && typeof p?.root_path === "string") projectRoots.set(p.name, p.root_path);
+  }
+}
 
 async function resolveProject(cwd: string, signal: AbortSignal | undefined, notify: (msg: string) => void) {
   const root = await run("git", ["rev-parse", "--show-toplevel"], { cwd })
     .then((r) => r.stdout.trim())
     .catch(() => {
-      throw new Error(`${cwd} is not in a git repo. The code graph needs one. Use ffgrep/fffind/read.`);
+      throw new Error(`${cwd} is not in a git repo. The code graph needs one. Use grep/find/read.`);
     });
   const cached = projects.get(root);
   if (cached) return cached;
 
   const list = await call("list_projects", { format: "json", limit: 500 }, signal);
+  recordProjects(list);
   const hit = (list.structuredContent?.projects ?? []).find((p: any) => p.root_path === root);
   if (hit) {
     // ponytail: the server's watcher only sees edits while it runs. Once per session, reindex
@@ -124,11 +195,12 @@ async function resolveProject(cwd: string, signal: AbortSignal | undefined, noti
   if (files > AUTO_INDEX_MAX_FILES)
     throw new Error(
       `${root} has no index and ${files} files (auto-index limit ${AUTO_INDEX_MAX_FILES}). ` +
-        `Ask the user with ask_user_question. On yes, call cbmem with tool "index_repository" and args {"repo_path":"${root}","mode":"moderate"}. Until then, use ffgrep/fffind/read.`,
+        `Ask the user with ask_user_question. On yes, call cbmem with tool "index_repository" and args {"repo_path":"${root}","mode":"moderate"}. Until then, use grep/find/read.`,
     );
   notify(`cbmem: indexing ${root} (${files} files)…`);
   await call("index_repository", { repo_path: root, mode: "moderate" }, signal);
   const again = await call("list_projects", { format: "json", limit: 500 }, signal);
+  recordProjects(again);
   const name = (again.structuredContent?.projects ?? []).find((p: any) => p.root_path === root)?.name;
   if (!name) throw new Error(`Indexed ${root}, but list_projects does not show it.`);
   notify(`cbmem: indexed ${root} as ${name}`);
@@ -152,7 +224,34 @@ const CBMEM_TOOLS = [
 ] as const;
 
 export default function (pi: ExtensionAPI) {
+  let disposeExtractor: (() => void) | undefined;
+  let disposeFormatter: (() => void) | undefined;
+
+  pi.events.on("permissions:ready", (data) => {
+    const sessionId = (data as { sessionId?: string | null } | undefined)?.sessionId;
+    if (!sessionId) return;
+    const service = permissionsService(sessionId);
+    if (!service) return;
+    disposeExtractor?.();
+    disposeFormatter?.();
+    disposeExtractor = undefined;
+    disposeFormatter = undefined;
+    try {
+      disposeExtractor = service.registerToolAccessExtractor("cbmem", (input) => extractCbmemPath(input, projectRoots));
+      disposeFormatter = service.registerToolInputFormatter("cbmem", formatCbmemInput);
+    } catch {
+      disposeExtractor?.();
+      disposeFormatter?.();
+      disposeExtractor = undefined;
+      disposeFormatter = undefined;
+    }
+  });
+
   pi.on("session_shutdown", () => {
+    disposeExtractor?.();
+    disposeFormatter?.();
+    disposeExtractor = undefined;
+    disposeFormatter = undefined;
     proc?.kill();
   });
 
@@ -169,9 +268,9 @@ export default function (pi: ExtensionAPI) {
     promptSnippet:
       "Code graph (search_graph, trace_path, get_code_snippet, query_graph, get_architecture, get_file_outline, detect_changes, ...)",
     promptGuidelines: [
-      "For any structural code question (where a symbol is defined, what exists, how code connects), use cbmem before ffgrep, fffind, or read: search_graph to find symbols, trace_path for callers and callees, get_code_snippet to read one symbol instead of the whole file.",
-      "Use ffgrep/fffind/read for literal text, config, docs, non-code files, and edits in files you already know.",
-      "If cbmem returns nothing for a symbol you expect, check with ffgrep before you conclude that it does not exist.",
+      "For any structural code question (where a symbol is defined, what exists, how code connects), use cbmem before grep, find, or read: search_graph to find symbols, trace_path for callers and callees, get_code_snippet to read one symbol instead of the whole file.",
+      "Use grep/find/read for literal text, config, docs, non-code files, and edits in files you already know.",
+      "If cbmem returns nothing for a symbol you expect, check with grep before you conclude that it does not exist.",
       "cbmem resolves the project from the current git root. Omit project unless you must query another repo.",
       "Before you change a function signature or behavior, use cbmem trace_path with direction inbound to see the impact.",
       "Use cbmem query_graph when search_graph and trace_path cannot express the question. Call get_graph_schema to see labels and edge types.",
@@ -190,6 +289,7 @@ export default function (pi: ExtensionAPI) {
       if (params.tool !== "list_projects" && params.tool !== "index_repository" && args.project === undefined)
         args.project = await resolveProject(ctx.cwd, signal, (m) => ctx.ui.notify(m, "info"));
       const result = await call(params.tool, args, signal);
+      if (params.tool === "list_projects") recordProjects(result);
       return { content: [{ type: "text", text: text(result) }], details: undefined };
     },
   });
