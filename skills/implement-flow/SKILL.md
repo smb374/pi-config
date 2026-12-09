@@ -44,7 +44,7 @@ Subagent rules:
 - Pass `inherit_context: false`. The brief files are the only shared state.
 - Spawn `scout`, `worker`, `reviewer`, and `indepth-reviewer` through the agent-handoff skill. Read `~/.pi/agent/skills/agent-handoff/SKILL.md` once. For every spawn, follow its **Spawn with a brief** procedure: render the template with `fill`, spawn with `Brief: <path>`, then save and check the report. Each step below names the template and the label.
 - Keep every ID (`AC-n`, `C-n`, `SPEC-n`, `STD-n`, `COR-n`, `SCAN-n`) unchanged in later briefs and in your report to the user. Where the criteria of more than one ticket meet, write a criterion as `#<ticket> AC-n`.
-- Every fix goes to a **fresh worker**. Resume a worker only to answer its `ask_parent` question (step 6).
+- You MUST start a **fresh worker** (omit `resume`) for every ticket (step 5) and every fix (steps 9 and 11). Resuming a finished worker carries its old context into the next task and drives up token usage. Resume a worker when its current brief is open: for `ask_parent` (step 6) or a failed report check (`agent-handoff`).
 - A **snapshot** is the tree's change set as a file, `<brief-dir>/diff.patch`. Reviewers and fresh workers read it; it is the review target, and `git diff` only confirms the tree matches it. From the second review pass, a snapshot also holds `delta-<pass>.patch`, the change since the last snapshot. Take one with the **Snapshot procedure** below.
 
 ## Snapshot procedure
@@ -121,7 +121,7 @@ Completion criterion: `fill` rendered the brief, with no guessed paths or values
 
 ## 5. Spawn the worker
 
-Spawn `worker` with the brief `worker-1` (`worker-t<n>-1` in spec mode).
+Spawn a **fresh** `worker` (omit `resume`) with the brief `worker-1` (`worker-t<n>-1` in spec mode). In spec mode, do not resume a previous ticket's worker.
 
 This first worker, and a fresh worker that replaces a refused resume (step 6), do not count against the fix cap (step 9).
 
