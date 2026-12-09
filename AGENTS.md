@@ -8,7 +8,7 @@
 
 ## Design
 
-- Before you write or change code, read the `ponytail` skill. These rules win on conflicts (use `cbmem`/`ffgrep` instead of `grep`, and report unfinished work with no separate closer).
+- Before you write or change code, read the `ponytail` skill. These rules win on conflicts (use `cbmem` and the built-in `grep` tool instead of shell `grep`, and report unfinished work with no separate closer).
 - KISS. When the architecture grows bloated, stop and propose a simpler design.
 - Fix root causes. Optimize for long-term maintenance cost.
 - Build for the requirements that exist today: one implementation, with compatibility or transition layers only when the task asks for them.
@@ -28,7 +28,7 @@
 
 - `bash` runs programs only (builds, tests, git, formatters, linters, `date`); everything else goes through the dedicated tools. Read files with `read`. Run each command alone, with no pipes or `head`/`tail`. For long output, redirect it to a file and `read` a window, or run the command in codemode and return only the lines you need.
 - Before you `write` a path, `read` it. If the read finds a file, change it with `edit`. Use `write` only for a new file or a full rewrite that you planned.
-- Search with the `ffgrep` (content) and `fffind` (paths) tools, never the bash commands. The tools skip gitignored paths. If a path is missing or a search returns nothing unexpectedly, retry with `rg --no-ignore <pattern> <path>` in `bash`, one search per call. Never conclude "can't search" without that retry.
+- Search with the `grep` (content) and `find` (paths) tools, never the bash commands. The tools skip gitignored paths. If a path is missing or a search returns nothing unexpectedly, retry with `rg --no-ignore <pattern> <path>` in `bash`, one search per call. Never conclude "can't search" without that retry.
 - Do data work in codemode JavaScript: parse, filter, and transform tool results inside the script. `bash` runs programs, never inline Python or heredoc scripts.
 - Tool calls in one message run in parallel, in no fixed order. Never put two `bash` calls in one message when they share state (files, git index, lockfile, build output). Send one `bash` call per message, or run the commands in order in one codemode script with `await` on each call. When a call needs the result of another call (for example, `git add` after an `edit`), use a later message or the same `await` chain.
 - Chain dependent calls in one codemode script and return only what the next decision needs; drop intermediate results inside the script.

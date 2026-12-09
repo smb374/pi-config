@@ -1,6 +1,6 @@
 ---
 description: High-context decision-consistency oracle that protects inherited state and prevents drift
-tools: codemode, read, ffgrep, fffind, ls, bash, cbmem
+tools: codemode, read, grep, find, ls, bash, cbmem
 thinking: high
 prompt_mode: replace
 inherit_context: true

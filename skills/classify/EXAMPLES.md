@@ -5,14 +5,12 @@ Each example assumes the snippet from [SKILL.md](SKILL.md) (`ask`, `brief`) at t
 ## Filter search hits before you read them
 
 ```js
-const out = await tools.ffgrep({ pattern: "retry", path: "src/", limit: 200 });
-let file;
-const hits = [];
-for (const line of out.split("\n")) {
-  const m = line.match(/^\s*(\d+): (.*)/);
-  if (m) hits.push({ file, line: +m[1], text: m[2] });
-  else if (line.trim()) file = line.trim();
-}
+const out = await tools.grep({ pattern: "retry", path: "src/", limit: 200 });
+const hits = out
+  .split("\n")
+  .map((line) => line.match(/^([^:]+):(\d+):(.*)/))
+  .filter(Boolean)
+  .map((m) => ({ file: m[1], line: +m[2], text: m[3] }));
 const results = await Promise.all(hits.map((hit) => ask(
   { task: "Find where HTTP requests to the payment API are retried", hit },
   { relevant: { type: "bool", instructions: "Is `hit` part of the code that `task` asks for?",

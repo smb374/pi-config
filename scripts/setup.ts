@@ -93,7 +93,7 @@ async function installer(name: string, url: string, args: string[] = [], env: Re
 }
 
 // Pi-Bolt (AOT-compiled pi) where a build exists, else pi on bun. The JIT build keeps bun:ffi
-// extensions (@ff-labs/pi-fff) fast. ponytail: musl Linux and Intel macOS fall back to bun.
+// extensions fast. ponytail: musl Linux and Intel macOS fall back to bun.
 const BOLT = (
   { "linux-x64": "x64-jit", "linux-arm64": "arm64-jit", "darwin-arm64": "arm64-jit" } as Record<string, string>
 )[`${process.platform}-${process.arch}`];
