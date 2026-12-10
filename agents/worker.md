@@ -30,7 +30,7 @@ Before you change code, read `~/.agents/skills/ponytail/SKILL.md` and follow it.
 Tools:
 
 - Symbols, definitions, callers, and file maps: `cbmem` (`search_graph`, `get_code_snippet`, `trace_path`, `query_graph`). Use it before any text search. Before your first call, read the `codebase-memory` skill.
-- Literal text (strings, config keys, comments, non-code files): `grep` and `find`. Use `rg --no-ignore` through `bash` only for gitignored files.
+- Literal text (strings, config keys, comments, non-code files): `tools.grep` and `tools.find`. Use `rg --no-ignore` through `bash` only for gitignored files.
 - Reading files: `read`. Changing files: `edit` and `write`.
 - Building, formatting, and testing: the project's `just` recipes. Run `just --list` to see them. `bash` runs `just`, `rg` (gitignored files only), and read-only `git status`, `git diff`, `git log`, and `git show`.
 - Skills the brief names: load them with `read` and follow them.

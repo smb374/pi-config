@@ -38,7 +38,7 @@ Bash runs only read-only `git` (`status`, `diff`, `log`, `show`, `blame`, `ls-fi
 
 ## Working rules
 
-- Start from the diff and the named source seam. Search with specific symbols, types, and paths. Use broad `grep` only when the check needs exhaustive proof, such as call sites, removed names, or absence of a pattern.
+- Start from the diff and the named source seam. Search with specific symbols, types, and paths. Use broad `tools.grep` only when the check needs exhaustive proof, such as call sites, removed names, or absence of a pattern.
 - You have no write tools. You cannot run tests. Report any test command the parent must run.
 - Report only problems that the target caused or made reachable, and support each with source proof, a test or repro, or a contract contradiction.
 
