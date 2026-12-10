@@ -52,23 +52,23 @@
       "*": "ask",
       "grep *": {
         "action": "deny",
-        "reason": "Use ffgrep to search file content. Use rg --no-ignore for gitignored files."
+        "reason": "Use tools.grep to search file content. Use rg --no-ignore for gitignored files."
       },
       "egrep *": {
         "action": "deny",
-        "reason": "Use ffgrep to search file content. Use rg --no-ignore for gitignored files."
+        "reason": "Use tools.grep to search file content. Use rg --no-ignore for gitignored files."
       },
       "fgrep *": {
         "action": "deny",
-        "reason": "Use ffgrep to search file content. Use rg --no-ignore for gitignored files."
+        "reason": "Use tools.grep to search file content. Use rg --no-ignore for gitignored files."
       },
       "git grep *": {
         "action": "deny",
-        "reason": "Use ffgrep to search file content. Use rg --no-ignore for gitignored files."
+        "reason": "Use tools.grep to search file content. Use rg --no-ignore for gitignored files."
       },
       "find *": {
         "action": "deny",
-        "reason": "Use fffind to find paths. Use fd or rg --files --no-ignore for gitignored files."
+        "reason": "Use tools.find to find paths. Use fd or rg --files --no-ignore for gitignored files."
       },
       "sed *": {
         "action": "deny",
@@ -76,7 +76,7 @@
       },
       "awk *": {
         "action": "deny",
-        "reason": "Use ffgrep or read. For data work, write a codemode script."
+        "reason": "Use tools.grep or read. For data work, write a codemode script."
       },
       "cat *": {
         "action": "deny",
