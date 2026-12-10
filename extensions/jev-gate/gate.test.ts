@@ -15,7 +15,7 @@ function repo(files: Record<string, string>): string {
   git("init", "-q");
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   git("add", "-A");
-  git("commit", "-qm", "init", "--allow-empty");
+  git("commit", "--no-gpg-sign", "-qm", "init", "--allow-empty");
   return dir;
 }
 
