@@ -2,7 +2,9 @@
 // Imports only node: modules so gate.test.ts can run under bun. See index.ts for wiring and trust model.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { basename, dirname, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 const TIMEOUT_MS = 3000;
 const GIT_TIMEOUT_MS = 1000;
@@ -119,13 +121,17 @@ export type AskDetails = {
   requestId: string;
   toolCallId?: string;
   forwarding?: unknown;
+  accessIntent?: {
+    floor?: string;
+    askingUnits?: readonly { command: string; floor?: string }[];
+  };
   payload: {
     kind: string;
     request: {
       value: string;
       matchedPattern: string | null;
       executedUnit: string | null;
-      askingUnits?: { command: string; floor?: string }[];
+      otherAskingUnits?: readonly string[];
       requester: { agentName: string | null; forwarded: boolean };
     };
   };
@@ -137,6 +143,8 @@ export type ClassifierResult = {
   stopReason: "stop" | "error" | "aborted";
   errorMessage?: string;
 };
+export type ShellToolSpec = { commandArgument: string; workdirArgument?: string };
+export type ShellCall = { command: string; cwd?: string };
 export type AuthorizerDeps = {
   mode: "shadow" | "live";
   cwd(): string | undefined; // undefined before session_start
@@ -145,8 +153,109 @@ export type AuthorizerDeps = {
   classify(model: Model, context: unknown, signal: AbortSignal): Promise<ClassifierResult>;
   guidance(): Promise<Guidance[]>;
   prompts(): string[]; // newest first
-  fullCommand(toolCallId: string | undefined): string | undefined;
+  shellCall(toolCallId: string | undefined): ShellCall | undefined;
 };
+
+const BASH_TOOL: ShellToolSpec = { commandArgument: "command" };
+
+function stripJsoncComments(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    const next = input[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < input.length && input[i] !== "\n") i++;
+      if (i < input.length) out += "\n";
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i + 1 < input.length && !(input[i] === "*" && input[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * Mirrors pi-permission-system's shellTools scope merge (global -> global-local -> trusted project -> project-local).
+ * Unreadable or invalid files are skipped so missing entries fail closed to ask_unit_only.
+ */
+export function loadShellTools(opts: {
+  agentDir: string;
+  cwd: string;
+  trusted: boolean;
+}): Record<string, ShellToolSpec> {
+  const paths = [
+    join(opts.agentDir, "extensions", "pi-permission-system", "config.json"),
+    join(opts.agentDir, "extensions", "pi-permission-system", "config.local.json"),
+    ...(opts.trusted
+      ? [
+          join(opts.cwd, ".pi", "extensions", "pi-permission-system", "config.json"),
+          join(opts.cwd, ".pi", "extensions", "pi-permission-system", "config.local.json"),
+        ]
+      : []),
+  ];
+  const merged: Record<string, ShellToolSpec> = { bash: BASH_TOOL };
+  for (const file of paths) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stripJsoncComments(readFileSync(file, "utf8")));
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object") continue;
+    const raw = (parsed as { shellTools?: unknown }).shellTools;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    for (const [name, value] of Object.entries(raw)) {
+      if (name === "bash" || !value || typeof value !== "object") continue;
+      const rec = value as Record<string, unknown>;
+      if (typeof rec.commandArgument !== "string" || rec.commandArgument.length === 0) continue;
+      const workdirArgument =
+        typeof rec.workdirArgument === "string" && rec.workdirArgument.length > 0 ? rec.workdirArgument : undefined;
+      merged[name] = workdirArgument
+        ? { commandArgument: rec.commandArgument, workdirArgument }
+        : { commandArgument: rec.commandArgument };
+    }
+  }
+  return merged;
+}
+
+/** Extracts command and optional resolved working directory from a tool call's arguments. */
+export function extractShellCall(
+  spec: ShellToolSpec | undefined,
+  args: unknown,
+  sessionCwd: string | undefined,
+): ShellCall | undefined {
+  if (!spec || !args || typeof args !== "object") return undefined;
+  const rec = args as Record<string, unknown>;
+  const command = rec[spec.commandArgument];
+  if (typeof command !== "string") return undefined;
+  if (!spec.workdirArgument) return { command };
+  const rawCwd = rec[spec.workdirArgument];
+  if (typeof rawCwd !== "string" || rawCwd.trim().length === 0) return { command };
+  const trimmed = rawCwd.trim();
+  const expanded = trimmed === "~" ? homedir() : trimmed.startsWith("~/") ? join(homedir(), trimmed.slice(2)) : trimmed;
+  const cwd = sessionCwd ? resolve(sessionCwd, expanded) : resolve(expanded);
+  return { command, cwd };
+}
 
 // ── Code-side guards ────────────────────────────────────────────────────────
 
@@ -449,15 +558,25 @@ export function createAuthorizer(deps: AuthorizerDeps) {
       return { kind: "defer" };
     };
     // Sentinel rules (<opaque-bash-wrapper>, <unparseable-bash-command>, …) mean the gate could not see what runs.
-    if (request.matchedPattern?.startsWith("<")) return skip(`sentinel ${request.matchedPattern}`);
+    const sentinel = [
+      request.matchedPattern,
+      details.accessIntent?.floor,
+      ...(details.accessIntent?.askingUnits ?? []).map((u) => u.floor),
+    ].find((pattern) => pattern?.startsWith("<"));
+    if (sentinel) return skip(`sentinel ${sentinel}`);
 
-    const cwd = deps.cwd();
+    const call = deps.shellCall(details.toolCallId);
+    const cwd = call?.cwd ?? deps.cwd();
     if (!cwd) return skip("no_cwd");
     const gitInfo = await readGit(cwd);
     // The permission system raises one ask per command and lists every asking unit in askingUnits.
-    const units = [request.executedUnit ?? request.value, ...(request.askingUnits ?? []).map((u) => u.command)];
+    const units = [
+      request.executedUnit ?? request.value,
+      ...(details.accessIntent?.askingUnits ?? []).map((u) => u.command),
+      ...(request.otherAskingUnits ?? []),
+    ];
     if (units.some((unit) => isOpaque(unit, gitInfo?.paths ?? null))) return skip("opaque_script");
-    const full = deps.fullCommand(details.toolCallId);
+    const full = call?.command;
     const command = full ?? request.value;
     const commandSource = full ? "tool_call" : "ask_unit";
     const forwarded = request.requester.forwarded || details.forwarding !== undefined;

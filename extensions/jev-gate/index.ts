@@ -19,8 +19,12 @@ import {
   type AskDetails,
   type AuthorizerLog,
   createAuthorizer,
+  extractShellCall,
   type Guidance,
+  loadShellTools,
   type Model,
+  type ShellCall,
+  type ShellToolSpec,
   snapshotGuidance,
   type Verdict,
 } from "./gate.ts";
@@ -47,8 +51,9 @@ export default function (pi: ExtensionAPI) {
   let ctx: ExtensionContext | undefined;
   // The user's most recent prompts, newest first. A short follow-up ("go") carries no task on its own.
   let prompts: string[] = [];
-  // Full bash commands by tool call id: an ask carries only the unit that triggered it.
-  const commands = new Map<string, string>();
+  // Full shell calls by tool call id: an ask carries only the unit that triggered it.
+  const calls = new Map<string, ShellCall>();
+  let shellTools: Record<string, ShellToolSpec> = { bash: { commandArgument: "command" } };
   // Operator guidance, snapshotted at session start so the agent cannot edit what Jev reads.
   let guidance: Promise<Guidance[]> = Promise.resolve([]);
   let dispose: (() => void) | undefined;
@@ -82,7 +87,7 @@ export default function (pi: ExtensionAPI) {
     classify: (model, context, signal) => ctx!.modelRegistry.classify(model as any, context as any, { signal }),
     guidance: () => guidance,
     prompts: () => prompts,
-    fullCommand: (id) => (id ? commands.get(id) : undefined),
+    shellCall: (id) => (id ? calls.get(id) : undefined),
   });
 
   pi.events.on("permissions:ready", (data) => {
@@ -104,34 +109,38 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_event, c) => {
     ctx = c;
     prompts = [];
-    commands.clear();
+    calls.clear();
     jev = undefined;
     const agentDir = getAgentDir();
+    const trusted = c.isProjectTrusted();
+    shellTools = loadShellTools({ agentDir, cwd: c.cwd, trusted });
     const files = loadProjectContextFiles({ cwd: c.cwd, agentDir });
-    guidance = snapshotGuidance(files, { agentDir, cwd: c.cwd, trusted: c.isProjectTrusted() });
+    guidance = snapshotGuidance(files, { agentDir, cwd: c.cwd, trusted });
   });
 
   pi.on("before_agent_start", (event, c) => {
     ctx = c;
     if ("prompt" in event && typeof event.prompt === "string")
       prompts = [event.prompt, ...prompts].slice(0, TASK_PROMPTS);
-    commands.clear();
+    calls.clear();
   });
+
+  const recordShellCall = (toolName: string, toolCallId: string, args: unknown) => {
+    const call = extractShellCall(shellTools[toolName], args, ctx?.cwd);
+    if (call) calls.set(toolCallId, call);
+  };
 
   // Record the full command before the permission gate raises its ask. tool_execution_start runs before
   // every tool_call handler, so it does not depend on extension load order (the permission system's
   // tool_call handler can run first and raise the ask before ours records anything).
   pi.on("tool_execution_start", (event) => {
-    const command = (event.args as { command?: unknown } | undefined)?.command;
-    if (event.toolName === "bash" && typeof command === "string") commands.set(event.toolCallId, command);
+    recordShellCall(event.toolName, event.toolCallId, event.args);
   });
 
   // Fallback for calls nested in codemode scripts, which may not emit tool_execution_start. Works only when
   // this handler runs before the permission system's; `commandSource` in the log shows whether it did.
   pi.on("tool_call", (event) => {
-    if (event.toolName === "bash" && typeof event.input.command === "string") {
-      commands.set(event.toolCallId, event.input.command);
-    }
+    recordShellCall(event.toolName, event.toolCallId, event.input);
   });
 
   pi.on("session_shutdown", () => {

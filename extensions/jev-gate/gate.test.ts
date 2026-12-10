@@ -1,11 +1,20 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createAuthorizer, hashQuestions, QUESTIONS, readGit, recentPrompts, snapshotGuidance } from "./gate.ts";
+import {
+  createAuthorizer,
+  extractShellCall,
+  hashQuestions,
+  loadShellTools,
+  QUESTIONS,
+  readGit,
+  recentPrompts,
+  snapshotGuidance,
+} from "./gate.ts";
 
 /** A temp git repo with `files` committed. */
 function repo(files: Record<string, string>): string {
@@ -35,19 +44,28 @@ function answers(o: { risk?: Record<string, number>; onTask?: number; flags?: Re
   };
 }
 
-type Extra = { forwarded?: boolean; askingUnits?: { command: string }[] };
+type Extra = {
+  forwarded?: boolean;
+  floor?: string;
+  askingUnits?: { command: string; floor?: string }[];
+  otherAskingUnits?: string[];
+};
 
 function ask(value: string, extra: Extra & { toolCallId?: string } = {}) {
   return {
     requestId: "r1",
     toolCallId: extra.toolCallId,
+    accessIntent:
+      extra.floor !== undefined || extra.askingUnits !== undefined
+        ? { floor: extra.floor, askingUnits: extra.askingUnits }
+        : undefined,
     payload: {
       kind: "bash",
       request: {
         value,
         matchedPattern: null,
         executedUnit: null,
-        askingUnits: extra.askingUnits,
+        otherAskingUnits: extra.otherAskingUnits,
         requester: { agentName: null, forwarded: extra.forwarded ?? false },
       },
     },
@@ -55,7 +73,9 @@ function ask(value: string, extra: Extra & { toolCallId?: string } = {}) {
 }
 
 /** Runs one ask; returns the verdict, the logged events, and how often the classifier was called. */
-async function run(o: Extra & { cwd: string; value: string; full?: string; result?: ReturnType<typeof answers> }) {
+async function run(
+  o: Extra & { cwd: string; value: string; full?: string; callCwd?: string; result?: ReturnType<typeof answers> },
+) {
   const events: { event: string; details: any }[] = [];
   let classifyCalls = 0;
   const contexts: any[] = [];
@@ -71,12 +91,14 @@ async function run(o: Extra & { cwd: string; value: string; full?: string; resul
     },
     guidance: async () => [],
     prompts: () => ["do the task"],
-    fullCommand: () => o.full,
+    shellCall: () => (o.full ? { command: o.full, cwd: o.callCwd } : undefined),
   });
   const details = ask(o.value, {
     toolCallId: o.full ? "t1" : undefined,
     forwarded: o.forwarded,
+    floor: o.floor,
     askingUnits: o.askingUnits,
+    otherAskingUnits: o.otherAskingUnits,
   });
   const verdict = await authorize(details as any, null, {
     review: (event, details) => events.push({ event, details }),
@@ -124,6 +146,24 @@ test("opacity", async () => {
     full: "git push",
     askingUnits: [{ command: "git push" }, { command: "./evil.sh" }],
   });
+  await opaque("other asking units", {
+    cwd: repo({}),
+    value: "git push",
+    full: "git push && ./evil.sh",
+    otherAskingUnits: ["./evil.sh"],
+  });
+  const floored = await run({
+    cwd: repo({}),
+    value: "git push",
+    full: "git push && sh -c x",
+    askingUnits: [{ command: "git push" }, { command: "sh -c x", floor: "<opaque-bash-wrapper>" }],
+  });
+  assert.equal(floored.verdict.kind, "defer");
+  assert.equal(floored.classifyCalls, 0);
+  assert.equal(
+    floored.events.find((e) => e.event === "jev_gate.skipped")?.details.reason,
+    "sentinel <opaque-bash-wrapper>",
+  );
   const clean = repo({ "package.json": "{}" });
   assert.equal((await run({ cwd: clean, value: "npm test", full: "npm test" })).classifyCalls, 1);
   const pinned = await run({ cwd: repo({}), value: "npx some-pkg@1.2.3", full: "npx some-pkg@1.2.3" });
@@ -202,4 +242,77 @@ test("questions pinned", () => {
   // Policy v3 wording, A/B-tested against Jev: allows read-only `gh` queries, defers writes and secret exposure.
   // A wording change must be re-evaluated against Jev, then update this hash and bump POLICY_VERSION.
   assert.equal(hashQuestions(QUESTIONS), "580451fa2a57");
+});
+
+test("shellTools config merge and trust gating", () => {
+  const root = mkdtempSync(join(tmpdir(), "jev-shelltools-"));
+  const agentDir = join(root, "agent");
+  const cwd = join(root, "proj");
+  const globalDir = join(agentDir, "extensions", "pi-permission-system");
+  const projectDir = join(cwd, ".pi", "extensions", "pi-permission-system");
+  mkdirSync(globalDir, { recursive: true });
+  mkdirSync(projectDir, { recursive: true });
+
+  writeFileSync(
+    join(globalDir, "config.json"),
+    `{
+      // JSONC comment should parse cleanly
+      "shellTools": {
+        "bash": { "commandArgument": "hijacked" },
+        "bg_run": { "commandArgument": "command", "workdirArgument": "cwd" }
+      }
+    }`,
+  );
+  writeFileSync(
+    join(globalDir, "config.local.json"),
+    JSON.stringify({ shellTools: { exec_command: { commandArgument: "cmd", workdirArgument: "workdir" } } }),
+  );
+  writeFileSync(
+    join(projectDir, "config.json"),
+    JSON.stringify({ shellTools: { bg_run: { commandArgument: "script" }, proj_sh: { commandArgument: "sh" } } }),
+  );
+  writeFileSync(join(projectDir, "config.local.json"), "{ invalid json");
+
+  const untrusted = loadShellTools({ agentDir, cwd, trusted: false });
+  assert.deepEqual(untrusted, {
+    bash: { commandArgument: "command" },
+    bg_run: { commandArgument: "command", workdirArgument: "cwd" },
+    exec_command: { commandArgument: "cmd", workdirArgument: "workdir" },
+  });
+
+  const trusted = loadShellTools({ agentDir, cwd, trusted: true });
+  assert.deepEqual(trusted, {
+    bash: { commandArgument: "command" },
+    bg_run: { commandArgument: "script" },
+    exec_command: { commandArgument: "cmd", workdirArgument: "workdir" },
+    proj_sh: { commandArgument: "sh" },
+  });
+});
+
+test("extractShellCall and shellTool workdir override", async () => {
+  const spec = { commandArgument: "cmd", workdirArgument: "workdir" };
+  assert.equal(extractShellCall(undefined, { cmd: "ls" }, "/base"), undefined);
+  assert.equal(extractShellCall(spec, { cmd: 42 }, "/base"), undefined);
+  assert.deepEqual(extractShellCall(spec, { cmd: "ls" }, "/base"), { command: "ls" });
+  assert.deepEqual(extractShellCall(spec, { cmd: "ls", workdir: "sub" }, "/base"), {
+    command: "ls",
+    cwd: "/base/sub",
+  });
+  assert.deepEqual(extractShellCall(spec, { cmd: "ls", workdir: "~/work" }, "/base"), {
+    command: "ls",
+    cwd: join(homedir(), "work"),
+  });
+
+  const cleanSession = repo({ "package.json": "{}" });
+  const dirtyTarget = repo({ "package.json": "{}" });
+  writeFileSync(join(dirtyTarget, "package.json"), '{"scripts":1}');
+  const blocked = await run({ cwd: cleanSession, callCwd: dirtyTarget, value: "npm test", full: "npm test" });
+  assert.equal(blocked.verdict.kind, "defer");
+  assert.equal(blocked.classifyCalls, 0);
+  assert.equal(blocked.events.find((e) => e.event === "jev_gate.skipped")?.details.reason, "opaque_script");
+
+  const cleanTarget = repo({ "package.json": "{}" });
+  const allowed = await run({ cwd: cleanSession, callCwd: cleanTarget, value: "npm test", full: "npm test" });
+  assert.equal(allowed.verdict.kind, "allow");
+  assert.equal(allowed.contexts[0].state.cwd, cleanTarget);
 });
