@@ -1,7 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import registerCbmem, { extractCbmemPath, formatCbmemInput } from "./index.ts";
+import registerCbmem, { cbmemSocketPath, connectUnixTransport, extractCbmemPath, formatCbmemInput } from "./index.ts";
 
 const SERVICES_KEY = Symbol.for("@gotgenes/pi-permission-system:session-services");
 
@@ -96,4 +101,38 @@ test("registers extractor and formatter on permissions:ready and disposes on re-
   lifecycleHandlers.get("session_shutdown")?.();
   expect(extractors.has("cbmem")).toBe(false);
   expect(formatters.has("cbmem")).toBe(false);
+});
+
+test("cbmemSocketPath prefers CBMEM_SOCKET over XDG_RUNTIME_DIR", () => {
+  expect(cbmemSocketPath({ CBMEM_SOCKET: "/custom/cbmem.sock", XDG_RUNTIME_DIR: "/run/user/1000" })).toBe(
+    "/custom/cbmem.sock",
+  );
+  expect(cbmemSocketPath({ XDG_RUNTIME_DIR: "/run/user/1000" })).toBe("/run/user/1000/cbmem.sock");
+  expect(cbmemSocketPath({})).toBeUndefined();
+});
+
+test("connectUnixTransport exchanges JSON-RPC lines and rejects missing sockets", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-cbmem-sock-"));
+  const sockPath = join(dir, "cbmem.sock");
+  const server = createServer((socket) => {
+    createInterface({ input: socket }).on("line", (line) => {
+      const msg = JSON.parse(line);
+      socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { ok: true } })}\n`);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(sockPath, resolve));
+  try {
+    const conn = await connectUnixTransport(sockPath);
+    const reply = new Promise<string>((resolve) => {
+      createInterface({ input: conn.input }).once("line", resolve);
+    });
+    conn.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" })}\n`);
+    expect(JSON.parse(await reply)).toEqual({ jsonrpc: "2.0", id: 1, result: { ok: true } });
+    conn.close();
+
+    await expect(connectUnixTransport(join(dir, "missing.sock"))).rejects.toThrow();
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

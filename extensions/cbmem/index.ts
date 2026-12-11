@@ -1,10 +1,13 @@
-// Native code-graph tool backed by codebase-memory-mcp over stdio JSON-RPC.
+// Native code-graph tool backed by codebase-memory-mcp over JSON-RPC (systemd Unix socket or stdio).
 // Replaces the cbmem entry in mcp.json so that the model gets prompt guidelines
 // and so that subagents (which load extensions but not MCP) get the same tool.
-import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -80,13 +83,67 @@ export function formatCbmemInput(input: Record<string, unknown>): string | undef
   return `running ${tool}`;
 }
 
-let proc: ChildProcessWithoutNullStreams | undefined;
+type Transport = {
+  input: Readable;
+  write: (line: string) => void;
+  close: () => void;
+  onClose: (cb: (error: Error) => void) => void;
+};
+
+export function cbmemSocketPath(env: Record<string, string | undefined> = process.env): string | undefined {
+  const explicit = nonEmptyString(env.CBMEM_SOCKET);
+  if (explicit) return explicit;
+  const runtime = nonEmptyString(env.XDG_RUNTIME_DIR);
+  return runtime ? join(runtime, "cbmem.sock") : undefined;
+}
+
+export function connectUnixTransport(socketPath: string): Promise<Transport> {
+  return new Promise((resolve, reject) => {
+    const sock = createConnection(socketPath);
+    const onInitialError = (err: Error) => {
+      sock.destroy();
+      reject(err);
+    };
+    sock.once("error", onInitialError);
+    sock.once("connect", () => {
+      sock.off("error", onInitialError);
+      resolve({
+        input: sock,
+        write: (line) => sock.write(line),
+        close: () => sock.destroy(),
+        onClose: (cb) => {
+          sock.once("error", cb);
+          sock.once("close", () => cb(new Error("codebase-memory-mcp socket closed")));
+        },
+      });
+    });
+  });
+}
+
+function spawnTransport(): Transport {
+  // Neutral cwd: the server auto-indexes its cwd on start. That races with index_repository and skips the file limit.
+  const child = spawn(BIN, [], { cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
+  child.stderr.resume();
+  return {
+    input: child.stdout,
+    write: (line) => child.stdin.write(line),
+    close: () => {
+      child.kill();
+    },
+    onClose: (cb) => {
+      child.once("error", cb);
+      child.once("exit", (code) => cb(new Error(`codebase-memory-mcp exited (code ${code})`)));
+    },
+  };
+}
+
+let transport: Transport | undefined;
 let ready: Promise<void> | undefined;
 let nextId = 1;
 const pending = new Map<number, Pending>();
 
 function send(message: object) {
-  proc!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  transport!.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 }
 
 function request(method: string, params: object, signal?: AbortSignal): Promise<any> {
@@ -108,36 +165,54 @@ function request(method: string, params: object, signal?: AbortSignal): Promise<
 
 function start(): Promise<void> {
   if (ready) return ready;
-  // Neutral cwd: the server auto-indexes its cwd on start. That races with index_repository and skips the file limit.
-  const child = spawn(BIN, [], { cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
-  proc = child;
-  child.stderr.resume();
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    let msg: any;
-    try {
-      msg = JSON.parse(line);
-    } catch {
-      return;
+  ready = (async () => {
+    const sockPath = cbmemSocketPath();
+    let conn: Transport;
+    if (sockPath && existsSync(sockPath)) {
+      try {
+        conn = await connectUnixTransport(sockPath);
+      } catch {
+        conn = spawnTransport();
+      }
+    } else {
+      conn = spawnTransport();
     }
-    const p = pending.get(msg.id);
-    if (!p) return;
-    pending.delete(msg.id);
-    if (msg.error) p.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
-    else p.resolve(msg.result);
+    transport = conn;
+    createInterface({ input: conn.input }).on("line", (line) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      if (msg.error) p.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
+      else p.resolve(msg.result);
+    });
+    const fail = (error: Error) => {
+      if (transport === conn) (transport = undefined), (ready = undefined);
+      for (const p of pending.values()) p.reject(error);
+      pending.clear();
+    };
+    conn.onClose(fail);
+    try {
+      await request("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "pi-cbmem", version: "1" },
+      });
+      send({ method: "notifications/initialized" });
+    } catch {
+      conn.close();
+      fail(new Error("codebase-memory-mcp initialize failed"));
+      throw new Error("codebase-memory-mcp initialize failed");
+    }
+  })();
+  ready.catch(() => {
+    ready = undefined;
   });
-  const fail = (error: Error) => {
-    if (proc === child) (proc = undefined), (ready = undefined);
-    for (const p of pending.values()) p.reject(error);
-    pending.clear();
-  };
-  child.on("error", fail);
-  child.on("exit", (code) => fail(new Error(`codebase-memory-mcp exited (code ${code})`)));
-  ready = request("initialize", {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "pi-cbmem", version: "1" },
-  }).then(() => send({ method: "notifications/initialized" }));
-  ready.catch(() => fail(new Error("codebase-memory-mcp initialize failed")));
   return ready;
 }
 
@@ -252,7 +327,7 @@ export default function (pi: ExtensionAPI) {
     disposeFormatter?.();
     disposeExtractor = undefined;
     disposeFormatter = undefined;
-    proc?.kill();
+    transport?.close();
   });
 
   pi.registerTool({
