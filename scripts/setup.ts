@@ -141,6 +141,17 @@ async function setupWt() {
   console.log("Optional: run `wt config shell install` so `wt switch` can change directories.");
 }
 
+// Destructive Command Guard (`dcg`) for bash/bg_run (extensions/dcg/index.ts wires it into pi).
+async function setupDcg() {
+  if (Bun.which("dcg") || existsSync(join(BIN, "dcg"))) return;
+  await installer(
+    "dcg",
+    "https://github.com/Dicklesworthstone/destructive_command_guard/releases/latest/download/install.sh",
+    ["--dest", BIN, "--no-configure", "--verify"],
+  );
+  console.log("Optional: run `dcg install` to register hooks for other coding agents.");
+}
+
 if (import.meta.main) {
   const i = process.argv.indexOf("--values");
   const values = i > 0 ? JSON.parse(readFileSync(process.argv[i + 1], "utf8")) : {};
@@ -150,5 +161,6 @@ if (import.meta.main) {
   await setupCbm();
   await setupSkills();
   await setupWt();
+  await setupDcg();
   console.log(`Done. Run \`${BOLT ? "pi-bolt" : "pi"}\`, then \`/login\`.`);
 }
