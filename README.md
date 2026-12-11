@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/smb374/pi-config/main/install.sh | 
 5. Installs the portable skills of [smb374/agent-skills](https://github.com/smb374/agent-skills) to `~/.agents/skills` if `~/.agents/skills/handoff/scripts/fill.py` is missing (asks before running its installer). Without `npx`, it passes `--no-vendor` and skips the vendor skills. To update the skills, run the agent-skills installer yourself with `--force`.
 6. Installs [Worktrunk](https://worktrunk.dev) (`wt`) to `~/.local/bin` if `wt` is missing (asks first). Run `wt config shell install` yourself if you want `wt switch` to change directories.
 7. Installs [dcg](https://dcg-tool.com) to `~/.local/bin` if `dcg` is missing (asks first, passing `--no-configure --verify` so `extensions/dcg/index.ts` wires it into pi) and seeds `~/.config/dcg/config.toml` from `templates/dcg.config.toml` if missing. Run `dcg install` yourself if you want hooks for other coding agents.
-8. Installs native [landstrip](https://github.com/landstrip/landstrip) to `~/.local/bin` if missing (asks first, SHA-256 verified), seeds `~/.config/landstrip/{base,pi}.json` from `templates/landstrip/` if missing, and writes `~/.local/bin/sandbox-run` and `~/.local/bin/pi` shims so `pi` runs sandboxed by default (pass `--no-sandbox` for unsandboxed runs, `--rw DIR`, `--ssh`, `--podman`).
+8. Installs native [landstrip](https://github.com/landstrip/landstrip) to `~/.local/bin` if missing (asks first, SHA-256 verified), seeds `~/.config/landstrip/{base,pi}.json` from `templates/landstrip/` if missing, and writes `~/.local/bin/sandbox-run` and `~/.local/bin/pi` shims so `pi` runs sandboxed by default (pass `--no-sandbox` for unsandboxed runs, `--rw DIR`, `--podman`).
 
 Then start `pi` and log in with `/login`. Edit `enabledModels` (`provider/model` list) in `settings.json` by hand; see `extensions/loopback-mcp/README.md` for `loopbackMcp`.
 
@@ -35,7 +35,6 @@ Setup installs `~/.local/bin/pi` and `~/.local/bin/sandbox-run` (make sure `~/.l
 pi                              # sandboxed Pi session (all normal pi flags work)
 pi --rw ../other-repo           # grant write access to an extra directory
 pi --ro /some/dir               # grant read access to an extra directory
-pi --ssh                        # expose $SSH_AUTH_SOCK inside the sandbox
 pi --podman                     # expose $XDG_RUNTIME_DIR/podman/podman.sock
 pi --no-wayland                 # block the Wayland clipboard socket
 pi --sandbox-policy extra.json  # merge an extra landstrip policy file
@@ -47,7 +46,7 @@ Use `sandbox-run` for other coding agents or commands with the shared `base.json
 
 ```sh
 sandbox-run -- claude
-sandbox-run --rw ../shared-lib --ssh -- codex
+sandbox-run --rw ../shared-lib -- codex
 ```
 
 ## Layout

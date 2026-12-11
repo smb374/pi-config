@@ -15,11 +15,20 @@
       "~/.cargo/git",
       "~/go/pkg/mod"
     ],
-    "allowRead": ["**/.env.example"],
-    "denyRead": ["**/.env", "**/.env.*"],
+    "allowRead": [
+      "**/.env.example",
+      "~/.ssh/config",
+      "~/.ssh/known_hosts",
+      "~/.ssh/*.pub"
+    ],
+    "denyRead": [
+      "**/.env",
+      "**/.env.*",
+      "~/.ssh",
+      "/etc/ssh/ssh_config"
+    ],
     "denyWrite": ["**/.env", "**/.env.*"],
     "denyReadAlways": [
-      "~/.ssh",
       "~/.aws",
       "~/.gnupg",
       "~/.kube",

@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import { strict as assert } from "node:assert";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,7 @@ test("parseArgs separates wrapper flags in standard and passthrough modes", () =
   const std = parseArgs([
     "--rw",
     "/a",
-    "--ssh",
+    "--podman",
     "--sandbox-profile",
     "pi",
     "--sandbox-log",
@@ -64,7 +64,7 @@ test("parseArgs separates wrapper flags in standard and passthrough modes", () =
     "hi",
   ]);
   assert.deepEqual(std.rw, ["/a"]);
-  assert.equal(std.ssh, true);
+  assert.equal(std.podman, true);
   assert.deepEqual(std.profiles, ["pi"]);
   assert.equal(std.sandboxLog, "/tmp/denials.jsonl");
   assert.deepEqual(std.cmd, ["claude", "-p", "hi"]);
@@ -78,11 +78,11 @@ test("parseArgs separates wrapper flags in standard and passthrough modes", () =
   assert.throws(() => parseArgs(["--rw"]), /Missing value/);
 });
 
-test("buildOverlay builds minimal overlay, auto-allows Wayland socket, and validates socket env vars", () => {
-  assert.equal(buildOverlay({ rw: [], ro: [], ssh: false, podman: false, noWayland: false }, {}), null);
+test("buildOverlay builds minimal overlay, auto-allows Wayland and SSH sockets, and validates podman env", () => {
+  assert.equal(buildOverlay({ rw: [], ro: [], podman: false, noWayland: false }, {}), null);
 
   const waylandOnly = buildOverlay(
-    { rw: [], ro: [], ssh: false, podman: false, noWayland: false },
+    { rw: [], ro: [], podman: false, noWayland: false },
     { WAYLAND_DISPLAY: "wayland-0", XDG_RUNTIME_DIR: "/run/user/1000" },
   );
   assert.deepEqual(waylandOnly, {
@@ -91,14 +91,14 @@ test("buildOverlay builds minimal overlay, auto-allows Wayland socket, and valid
 
   assert.equal(
     buildOverlay(
-      { rw: [], ro: [], ssh: false, podman: false, noWayland: true },
+      { rw: [], ro: [], podman: false, noWayland: true },
       { WAYLAND_DISPLAY: "wayland-0", XDG_RUNTIME_DIR: "/run/user/1000" },
     ),
     null,
   );
 
   const ov = buildOverlay(
-    { rw: ["rel", "~/extra"], ro: ["/opt/ro"], ssh: true, podman: true, noWayland: false },
+    { rw: ["rel", "~/extra"], ro: ["/opt/ro"], podman: true, noWayland: false },
     { SSH_AUTH_SOCK: "/tmp/ssh.sock", XDG_RUNTIME_DIR: "/run/user/1000", WAYLAND_DISPLAY: "wayland-0" },
     "/work",
   );
@@ -114,17 +114,13 @@ test("buildOverlay builds minimal overlay, auto-allows Wayland socket, and valid
 
   assert.deepEqual(
     buildOverlay(
-      { rw: [], ro: [], ssh: false, podman: false, noWayland: true },
+      { rw: [], ro: [], podman: false, noWayland: true },
       { DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/42/bus,guid=abc" },
     ),
     { network: { allowUnixSockets: ["/run/user/42/bus"] } },
   );
 
-  assert.throws(() => buildOverlay({ rw: [], ro: [], ssh: true, podman: false, noWayland: true }, {}), /SSH_AUTH_SOCK/);
-  assert.throws(
-    () => buildOverlay({ rw: [], ro: [], ssh: false, podman: true, noWayland: true }, {}),
-    /XDG_RUNTIME_DIR/,
-  );
+  assert.throws(() => buildOverlay({ rw: [], ro: [], podman: true, noWayland: true }, {}), /XDG_RUNTIME_DIR/);
 });
 
 test("findRealBinary skips self shim and finds next executable on PATH", () => {
@@ -290,6 +286,26 @@ test.skipIf(!HAS_LANDSTRIP)("live landstrip enforces base + pi policies, --rw ov
       ["bun", "-e", `const fs = require("fs"); fs.writeFileSync("${logProbe}", "ok"); fs.unlinkSync("${logProbe}");`],
     );
     assert.equal(piPermLog.exitCode, 0, piPermLog.stderr.toString());
+
+    // SSH: config/known_hosts readable, private keys and /etc/ssh/ssh_config blocked, ~/.ssh write-blocked.
+    const sshCfg = runInSandbox([], ["ssh", "-G", "github.com"]);
+    assert.equal(sshCfg.exitCode, 0, sshCfg.stderr.toString());
+    assert.ok(sshCfg.stdout.toString().includes("globalknownhostsfile /etc/ssh/ssh_known_hosts"));
+
+    const etcSsh = runInSandbox([], ["bun", "-e", 'require("fs").readFileSync("/etc/ssh/ssh_config", "utf8")']);
+    assert.notEqual(etcSsh.exitCode, 0, "/etc/ssh/ssh_config read should be blocked");
+
+    const sshWrite = runInSandbox(
+      [],
+      ["bun", "-e", `require("fs").writeFileSync("${join(homedir(), ".ssh/canary")}", "x")`],
+    );
+    assert.notEqual(sshWrite.exitCode, 0, "~/.ssh write should be blocked");
+
+    const idEd25519 = join(homedir(), ".ssh/id_ed25519");
+    if (existsSync(idEd25519)) {
+      const privRead = runInSandbox([], ["bun", "-e", `require("fs").readFileSync("${idEd25519}", "utf8")`]);
+      assert.notEqual(privRead.exitCode, 0, "~/.ssh/id_ed25519 read should be blocked");
+    }
 
     // Supervisor denials (e.g. denied Unix socket connect) are absorbed by --socket, not printed as JSON to stderr,
     // and written as JSONL when --sandbox-log is set.

@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 export interface SandboxOptions {
   rw: string[];
   ro: string[];
-  ssh: boolean;
   podman: boolean;
   noWayland: boolean;
   policies: string[];
@@ -40,7 +39,6 @@ export function parseArgs(argv: string[], passthrough = false): SandboxOptions {
   const opts: SandboxOptions = {
     rw: [],
     ro: [],
-    ssh: false,
     podman: false,
     noWayland: false,
     policies: [],
@@ -65,11 +63,6 @@ export function parseArgs(argv: string[], passthrough = false): SandboxOptions {
       else if (arg === "--sandbox-profile") opts.profiles.push(val);
       else if (arg === "--sandbox-log") opts.sandboxLog = val;
       i += 2;
-      continue;
-    }
-    if (arg === "--ssh") {
-      opts.ssh = true;
-      i += 1;
       continue;
     }
     if (arg === "--podman") {
@@ -99,7 +92,7 @@ export function parseArgs(argv: string[], passthrough = false): SandboxOptions {
 }
 
 export function buildOverlay(
-  opts: Pick<SandboxOptions, "rw" | "ro" | "ssh" | "podman" | "noWayland">,
+  opts: Pick<SandboxOptions, "rw" | "ro" | "podman" | "noWayland">,
   env: Record<string, string | undefined> = process.env,
   cwd: string = process.cwd(),
 ): PolicyOverlay | null {
@@ -117,11 +110,8 @@ export function buildOverlay(
   }
   const bus = env.DBUS_SESSION_BUS_ADDRESS?.match(/unix:path=([^,;]+)/)?.[1];
   if (bus) allowUnixSockets.push(bus);
-  if (opts.ssh) {
-    const sock = env.SSH_AUTH_SOCK?.trim();
-    if (!sock) throw new Error("--ssh requested, but SSH_AUTH_SOCK is not set");
-    allowUnixSockets.push(sock);
-  }
+  const sshSock = env.SSH_AUTH_SOCK?.trim();
+  if (sshSock) allowUnixSockets.push(sshSock);
   if (opts.podman) {
     const runtime = env.XDG_RUNTIME_DIR?.trim();
     if (!runtime) throw new Error("--podman requested, but XDG_RUNTIME_DIR is not set");
@@ -289,7 +279,7 @@ async function main() {
 
   if (cmd.length === 0) {
     console.error(
-      "Usage: sandbox-run [--rw DIR] [--ro DIR] [--ssh] [--podman] [--no-wayland] [--sandbox-policy FILE] [--sandbox-profile NAME] [--sandbox-log FILE] [--no-sandbox] -- <cmd> [args...]",
+      "Usage: sandbox-run [--rw DIR] [--ro DIR] [--podman] [--no-wayland] [--sandbox-policy FILE] [--sandbox-profile NAME] [--sandbox-log FILE] [--no-sandbox] -- <cmd> [args...]",
     );
     process.exit(2);
   }
