@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 // Sets up pi and codebase-memory-mcp from this repo's main branch.
 // Usage: bun scripts/setup.ts [--values values.json]
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const REPO = process.env.PI_CONFIG_REPO ?? "https://github.com/smb374/pi-config.git";
 const DIR = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
@@ -141,15 +141,27 @@ async function setupWt() {
   console.log("Optional: run `wt config shell install` so `wt switch` can change directories.");
 }
 
+// Seeds ~/.config/dcg/config.toml from the repo template only when missing, so per-machine packs survive.
+export function ensureDcgConfig(templatePath: string, targetPath: string): boolean {
+  if (existsSync(targetPath)) return false;
+  mkdirSync(dirname(targetPath), { recursive: true });
+  copyFileSync(templatePath, targetPath);
+  return true;
+}
+
 // Destructive Command Guard (`dcg`) for bash/bg_run (extensions/dcg/index.ts wires it into pi).
 async function setupDcg() {
-  if (Bun.which("dcg") || existsSync(join(BIN, "dcg"))) return;
-  await installer(
-    "dcg",
-    "https://github.com/Dicklesworthstone/destructive_command_guard/releases/latest/download/install.sh",
-    ["--dest", BIN, "--no-configure", "--verify"],
-  );
-  console.log("Optional: run `dcg install` to register hooks for other coding agents.");
+  if (!Bun.which("dcg") && !existsSync(join(BIN, "dcg"))) {
+    await installer(
+      "dcg",
+      "https://github.com/Dicklesworthstone/destructive_command_guard/releases/latest/download/install.sh",
+      ["--dest", BIN, "--no-configure", "--verify"],
+    );
+    console.log("Optional: run `dcg install` to register hooks for other coding agents.");
+  }
+  const configHome = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+  const target = join(configHome, "dcg", "config.toml");
+  if (ensureDcgConfig(join(DIR, "templates", "dcg.config.toml"), target)) console.log("Wrote", target);
 }
 
 if (import.meta.main) {

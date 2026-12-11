@@ -1,0 +1,8 @@
+[packs]
+enabled = [
+    "containers.podman",
+    "containers.docker",
+    "platform.github",
+    "package_managers",
+    "careful_company_running_windows.guardrails",
+]

@@ -1,7 +1,10 @@
 import { test } from "bun:test";
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
-import { fields, render } from "./setup.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ensureDcgConfig, fields, render } from "./setup.ts";
 
 test("settings template fields and render", () => {
   const t = readFileSync(new URL("../templates/settings.json.mustache", import.meta.url), "utf8");
@@ -25,4 +28,20 @@ test("settings template fields and render", () => {
   assert.equal(out.lastChangelogVersion, "9");
   assert.equal(out.theme, "catppuccin-mocha-lavender");
   assert.deepEqual(render(t, view).enabledModels, []);
+});
+
+test("ensureDcgConfig seeds missing target and preserves existing config", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-setup-dcg-"));
+  try {
+    const template = fileURLToPath(new URL("../templates/dcg.config.toml", import.meta.url));
+    const target = join(dir, "dcg", "config.toml");
+    assert.equal(ensureDcgConfig(template, target), true);
+    assert.equal(readFileSync(target, "utf8"), readFileSync(template, "utf8"));
+
+    writeFileSync(target, '[packs]\nenabled = ["custom.pack"]\n');
+    assert.equal(ensureDcgConfig(template, target), false);
+    assert.equal(readFileSync(target, "utf8"), '[packs]\nenabled = ["custom.pack"]\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
