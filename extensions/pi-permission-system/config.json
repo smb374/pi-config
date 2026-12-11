@@ -42,7 +42,11 @@
       "*": "allow",
       "~/.pi/agent/auth.json": "deny",
       "~/.pi/agent/mcp-auth.json": "deny",
-      "~/.pi/agent/mcp-oauth/*": "deny"
+      "~/.pi/agent/mcp-oauth/*": "deny",
+      "~/.config/gh/*": {
+        "action": "deny",
+        "reason": "GitHub CLI config can hold a token. Run gh commands; do not read its files."
+      }
     },
     "path_write": {
       "*/pi-permission-system/config.json": {

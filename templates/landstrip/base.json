@@ -4,11 +4,15 @@
       ".",
       "/tmp",
       "/dev/null",
+      "/dev/ptmx",
+      "/dev/pts",
+      "/dev/shm",
       "~/.cache",
       "~/.local/state",
       "~/.bun/install/cache",
       "~/.npm",
-      "~/.cargo",
+      "~/.cargo/registry",
+      "~/.cargo/git",
       "~/go/pkg/mod"
     ],
     "allowRead": ["**/.env.example"],
@@ -20,8 +24,7 @@
       "~/.gnupg",
       "~/.kube",
       "~/.netrc",
-      "~/.npmrc",
-      "~/.config/gh"
+      "~/.npmrc"
     ],
     "denyWriteAlways": [
       "~/.ssh",

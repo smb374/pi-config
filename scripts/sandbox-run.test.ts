@@ -185,6 +185,21 @@ test.skipIf(!HAS_LANDSTRIP)("live landstrip enforces base + pi policies, --rw ov
     assert.equal(normal.exitCode, 0, normal.stderr.toString());
     assert.equal(normal.stdout.toString().trim(), "ok");
 
+    // PTY allocation and POSIX shared memory work (script, node-pty, Python multiprocessing).
+    const pty = runInSandbox([], ["script", "-qc", "echo pty-ok", "/dev/null"]);
+    assert.equal(pty.exitCode, 0, pty.stderr.toString());
+    assert.ok(pty.stdout.toString().includes("pty-ok"), pty.stdout.toString());
+
+    const shm = runInSandbox(
+      [],
+      [
+        "bun",
+        "-e",
+        'const fs = require("fs"); const p = `/dev/shm/sandbox-probe-${process.pid}`; fs.writeFileSync(p, "x"); fs.unlinkSync(p);',
+      ],
+    );
+    assert.equal(shm.exitCode, 0, shm.stderr.toString());
+
     // .env.example readable, .env blocked, late .env.local write blocked.
     const envExample = runInSandbox(
       [],
@@ -214,6 +229,18 @@ test.skipIf(!HAS_LANDSTRIP)("live landstrip enforces base + pi policies, --rw ov
       ["bun", "-e", `require("fs").writeFileSync("${join(homedir(), ".config/dcg/canary")}", "x")`],
     );
     assert.notEqual(dcgCfg.exitCode, 0, "~/.config/dcg write should be blocked");
+
+    const cargoBin = runInSandbox(
+      [],
+      ["bun", "-e", `require("fs").writeFileSync("${join(homedir(), ".cargo/bin-canary")}", "x")`],
+    );
+    assert.notEqual(cargoBin.exitCode, 0, "~/.cargo outside registry/git should be write-blocked");
+
+    const ghCfg = runInSandbox(
+      [],
+      ["bun", "-e", `require("fs").appendFileSync("${join(homedir(), ".config/gh/config.yml")}", "")`],
+    );
+    assert.notEqual(ghCfg.exitCode, 0, "~/.config/gh write should be blocked");
 
     const piExt = runInSandbox(
       [],
