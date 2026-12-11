@@ -107,14 +107,43 @@ async function setupPi() {
   run(["bun", "add", "-g", "@earendil-works/pi-coding-agent"]);
 }
 
+// Installs cbmem systemd user socket + per-connection service units so sandboxed Pi can reach host cbmem.
+export function installCbmemSystemdUnits(templateDir: string, unitDir: string) {
+  mkdirSync(unitDir, { recursive: true });
+  for (const name of ["cbmem.socket", "cbmem@.service"]) {
+    copyFileSync(join(templateDir, name), join(unitDir, name));
+  }
+}
+
 // Official installer with --skip-config: the binary only, no agent config (extensions/cbmem/index.ts wires it into pi).
 async function setupCbm() {
-  if (existsSync(join(BIN, "codebase-memory-mcp"))) return;
-  await installer(
-    "codebase-memory-mcp",
-    "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh",
-    [`--dir=${BIN}`, "--skip-config"],
-  );
+  if (!existsSync(join(BIN, "codebase-memory-mcp"))) {
+    await installer(
+      "codebase-memory-mcp",
+      "https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh",
+      [`--dir=${BIN}`, "--skip-config"],
+    );
+  }
+  if (process.platform === "linux") {
+    const configHome = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+    const unitDir = join(configHome, "systemd", "user");
+    installCbmemSystemdUnits(join(DIR, "templates", "systemd"), unitDir);
+    console.log("Installed cbmem systemd user units in", unitDir);
+    if (Bun.which("systemctl")) {
+      const reload = Bun.spawnSync(["systemctl", "--user", "daemon-reload"], {
+        stdio: ["inherit", "inherit", "inherit"],
+      });
+      const enable =
+        reload.exitCode === 0
+          ? Bun.spawnSync(["systemctl", "--user", "enable", "--now", "cbmem.socket"], {
+              stdio: ["inherit", "inherit", "inherit"],
+            })
+          : reload;
+      if (enable.exitCode !== 0) {
+        console.warn("Could not enable cbmem.socket; run `systemctl --user enable --now cbmem.socket` manually.");
+      }
+    }
+  }
 }
 
 // Portable skills (handoff, to-impl-plan, codebase-memory, tdd, ...) into ~/.agents/skills. fill.py marks an install.

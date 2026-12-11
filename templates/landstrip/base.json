@@ -5,6 +5,7 @@
       "/tmp",
       "/dev/null",
       "~/.cache",
+      "~/.local/state",
       "~/.bun/install/cache",
       "~/.npm",
       "~/.cargo",

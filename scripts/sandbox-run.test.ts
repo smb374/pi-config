@@ -4,16 +4,69 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildOverlay, findRealBinary, parseArgs, resolvePolicyPath } from "./sandbox-run.ts";
+import { buildOverlay, findRealBinary, handleMonitorMessage, parseArgs, resolvePolicyPath } from "./sandbox-run.ts";
 
 const SCRIPT = fileURLToPath(new URL("./sandbox-run.ts", import.meta.url));
 const HAS_LANDSTRIP = Boolean(Bun.which("landstrip"));
 
+test("handleMonitorMessage silences Report, logs when requested, declines Ask, and surfaces Fail", () => {
+  const failures: string[] = [];
+  const reports: string[] = [];
+  const reportFrame = JSON.stringify({
+    oneway: true,
+    method: "io.github.landstrip.Monitor.Report",
+    parameters: { denial: {} },
+  });
+  assert.equal(
+    handleMonitorMessage(reportFrame, { onFail: (m) => failures.push(m), onReport: (r) => reports.push(r) }),
+    null,
+  );
+  assert.equal(failures.length, 0);
+  assert.deepEqual(reports, [reportFrame]);
+
+  const askReply = handleMonitorMessage(
+    JSON.stringify({ method: "io.github.landstrip.Monitor.Ask", parameters: { id: "1", denial: {} } }),
+    { onFail: (m) => failures.push(m), onReport: (r) => reports.push(r) },
+  );
+  assert.ok(askReply?.endsWith("\0"));
+  assert.deepEqual(JSON.parse(askReply?.slice(0, -1) ?? "{}"), {
+    error: "org.varlink.service.MethodNotImplemented",
+    parameters: { method: "io.github.landstrip.Monitor.Ask" },
+  });
+
+  assert.equal(
+    handleMonitorMessage(
+      JSON.stringify({
+        oneway: true,
+        method: "io.github.landstrip.Monitor.Fail",
+        parameters: { error: "io.github.landstrip.Sandbox.SetupFailed" },
+      }),
+      { onFail: (m) => failures.push(m), onReport: (r) => reports.push(r) },
+    ),
+    null,
+  );
+  assert.deepEqual(failures, ["landstrip: io.github.landstrip.Sandbox.SetupFailed"]);
+  assert.equal(reports.length, 2);
+});
+
 test("parseArgs separates wrapper flags in standard and passthrough modes", () => {
-  const std = parseArgs(["--rw", "/a", "--ssh", "--sandbox-profile", "pi", "--", "claude", "-p", "hi"]);
+  const std = parseArgs([
+    "--rw",
+    "/a",
+    "--ssh",
+    "--sandbox-profile",
+    "pi",
+    "--sandbox-log",
+    "/tmp/denials.jsonl",
+    "--",
+    "claude",
+    "-p",
+    "hi",
+  ]);
   assert.deepEqual(std.rw, ["/a"]);
   assert.equal(std.ssh, true);
   assert.deepEqual(std.profiles, ["pi"]);
+  assert.equal(std.sandboxLog, "/tmp/denials.jsonl");
   assert.deepEqual(std.cmd, ["claude", "-p", "hi"]);
 
   // In passthrough mode, pi flags like `-p` and `--continue` must pass through untouched.
@@ -191,6 +244,23 @@ test.skipIf(!HAS_LANDSTRIP)("live landstrip enforces base + pi policies, --rw ov
       ["bun", "-e", `const fs = require("fs"); fs.writeFileSync("${logProbe}", "ok"); fs.unlinkSync("${logProbe}");`],
     );
     assert.equal(piPermLog.exitCode, 0, piPermLog.stderr.toString());
+
+    // Supervisor denials (e.g. denied Unix socket connect) are absorbed by --socket, not printed as JSON to stderr,
+    // and written as JSONL when --sandbox-log is set.
+    const denialLog = join(work, "denials.jsonl");
+    const sockProbe = runInSandbox(
+      ["--sandbox-log", denialLog],
+      [
+        "bun",
+        "-e",
+        'const net = require("net"); const s = net.connect("/run/nscd/socket"); s.on("error", () => process.exit(0));',
+      ],
+    );
+    assert.equal(sockProbe.exitCode, 0, sockProbe.stderr.toString());
+    assert.ok(!sockProbe.stderr.toString().includes("io.github.landstrip.Monitor"), sockProbe.stderr.toString());
+    const logged = require("node:fs").readFileSync(denialLog, "utf8");
+    assert.ok(logged.includes("io.github.landstrip.Monitor.Report"), logged);
+    assert.ok(logged.includes("/run/nscd/socket"), logged);
 
     // --rw overlay grants write access to an extra directory.
     const rwOk = runInSandbox(["--rw", extra], ["bun", "-e", `require("fs").writeFileSync("${extra}/ok.txt", "yes")`]);

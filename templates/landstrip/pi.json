@@ -27,5 +27,8 @@
       "~/.local/bin/landstrip",
       "~/.local/bin/dcg"
     ]
+  },
+  "network": {
+    "allowUnixSockets": ["/run/user/*/cbmem.sock"]
   }
 }

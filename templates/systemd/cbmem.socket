@@ -1,0 +1,10 @@
+[Unit]
+Description=codebase-memory-mcp Unix socket for sandboxed Pi
+
+[Socket]
+ListenStream=%t/cbmem.sock
+SocketMode=0600
+Accept=yes
+
+[Install]
+WantedBy=sockets.target

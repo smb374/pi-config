@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureDcgConfig, fields, installSandboxShims, render } from "./setup.ts";
+import { ensureDcgConfig, fields, installCbmemSystemdUnits, installSandboxShims, render } from "./setup.ts";
 
 test("settings template fields and render", () => {
   const t = readFileSync(new URL("../templates/settings.json.mustache", import.meta.url), "utf8");
@@ -55,6 +55,22 @@ test("installSandboxShims writes executable sandbox-run and pi shims", () => {
     assert.ok(sr.includes('/repo/pi-config/scripts/sandbox-run.ts" "$@"'));
     assert.ok(pi.includes("--passthrough --wrap-target pi --self-shim"));
     assert.ok(pi.includes("--sandbox-profile pi"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("installCbmemSystemdUnits copies socket and template service units", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-setup-systemd-"));
+  try {
+    const templateDir = fileURLToPath(new URL("../templates/systemd", import.meta.url));
+    installCbmemSystemdUnits(templateDir, dir);
+    const socket = readFileSync(join(dir, "cbmem.socket"), "utf8");
+    const service = readFileSync(join(dir, "cbmem@.service"), "utf8");
+    assert.ok(socket.includes("ListenStream=%t/cbmem.sock"));
+    assert.ok(socket.includes("Accept=yes"));
+    assert.ok(service.includes("ExecStart=%h/.local/bin/codebase-memory-mcp"));
+    assert.ok(service.includes("StandardInput=socket"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

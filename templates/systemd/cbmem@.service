@@ -1,0 +1,10 @@
+[Unit]
+Description=codebase-memory-mcp per-connection stdio bridge
+
+[Service]
+Type=simple
+WorkingDirectory=/tmp
+ExecStart=%h/.local/bin/codebase-memory-mcp
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal

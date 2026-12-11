@@ -1,5 +1,15 @@
 #!/usr/bin/env bun
-import { accessSync, constants, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  appendFileSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +22,7 @@ export interface SandboxOptions {
   noWayland: boolean;
   policies: string[];
   profiles: string[];
+  sandboxLog?: string;
   noSandbox: boolean;
   cmd: string[];
 }
@@ -21,7 +32,7 @@ export interface PolicyOverlay {
   network?: { allowUnixSockets?: string[] };
 }
 
-const VALUE_FLAGS = new Set(["--rw", "--ro", "--sandbox-policy", "--sandbox-profile"]);
+const VALUE_FLAGS = new Set(["--rw", "--ro", "--sandbox-policy", "--sandbox-profile", "--sandbox-log"]);
 
 // Parses wrapper flags. In `passthrough` mode (used by the `pi` shim), unknown flags stay in `cmd`
 // so `pi -p "..."`, `--continue`, `--model`, etc. pass through untouched.
@@ -52,6 +63,7 @@ export function parseArgs(argv: string[], passthrough = false): SandboxOptions {
       else if (arg === "--ro") opts.ro.push(val);
       else if (arg === "--sandbox-policy") opts.policies.push(val);
       else if (arg === "--sandbox-profile") opts.profiles.push(val);
+      else if (arg === "--sandbox-log") opts.sandboxLog = val;
       i += 2;
       continue;
     }
@@ -165,7 +177,78 @@ function runDirect(cmd: string[]): never {
   process.exit(proc.exitCode ?? 1);
 }
 
-function main() {
+// Handles one NUL-framed Varlink message from landstrip's --socket monitor.
+// Returns a NUL-terminated JSON reply for Ask, or null for oneway Report/Fail.
+export function handleMonitorMessage(
+  raw: string,
+  hooks: {
+    onFail?: (msg: string) => void;
+    onReport?: (raw: string) => void;
+  } = {},
+): string | null {
+  const onFail = hooks.onFail ?? ((m) => console.error(m));
+  let msg: { method?: string; oneway?: boolean; parameters?: Record<string, unknown> };
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (msg.method === "io.github.landstrip.Monitor.Fail") {
+    hooks.onReport?.(raw);
+    const err = typeof msg.parameters?.error === "string" ? msg.parameters.error : "sandbox failed";
+    onFail(`landstrip: ${err}`);
+    return null;
+  }
+  if (msg.oneway || msg.method === "io.github.landstrip.Monitor.Report") {
+    hooks.onReport?.(raw);
+    return null;
+  }
+  if (msg.method === "io.github.landstrip.Monitor.Ask") {
+    return `${JSON.stringify({
+      error: "org.varlink.service.MethodNotImplemented",
+      parameters: { method: msg.method },
+    })}\0`;
+  }
+  return null;
+}
+
+function resolveLogPath(p: string, cwd: string = process.cwd()): string {
+  if (p === "~") return homedir();
+  if (p.startsWith("~/")) return join(homedir(), p.slice(2));
+  return resolve(cwd, p);
+}
+
+function startSilentMonitor(sockPath: string, logPath?: string) {
+  const resolvedLog = logPath ? resolveLogPath(logPath) : undefined;
+  if (resolvedLog) mkdirSync(dirname(resolvedLog), { recursive: true });
+  const onReport = resolvedLog ? (raw: string) => appendFileSync(resolvedLog, `${raw}\n`) : undefined;
+  const buffers = new WeakMap<object, string>();
+  return Bun.listen({
+    unix: sockPath,
+    socket: {
+      open(socket) {
+        buffers.set(socket, "");
+      },
+      data(socket, chunk) {
+        let buf = (buffers.get(socket) ?? "") + Buffer.from(chunk).toString("utf8");
+        let nul = buf.indexOf("\0");
+        while (nul !== -1) {
+          const frame = buf.slice(0, nul);
+          buf = buf.slice(nul + 1);
+          const reply = handleMonitorMessage(frame, { onReport });
+          if (reply) socket.write(reply);
+          nul = buf.indexOf("\0");
+        }
+        buffers.set(socket, buf);
+      },
+      close(socket) {
+        buffers.delete(socket);
+      },
+    },
+  });
+}
+
+async function main() {
   const raw = process.argv.slice(2);
   let passthrough = false;
   let wrapTarget: string | undefined;
@@ -204,7 +287,7 @@ function main() {
 
   if (cmd.length === 0) {
     console.error(
-      "Usage: sandbox-run [--rw DIR] [--ro DIR] [--ssh] [--podman] [--sandbox-policy FILE] [--sandbox-profile NAME] [--no-sandbox] -- <cmd> [args...]",
+      "Usage: sandbox-run [--rw DIR] [--ro DIR] [--ssh] [--podman] [--no-wayland] [--sandbox-policy FILE] [--sandbox-profile NAME] [--sandbox-log FILE] [--no-sandbox] -- <cmd> [args...]",
     );
     process.exit(2);
   }
@@ -222,25 +305,40 @@ function main() {
   ];
 
   const overlay = buildOverlay(opts);
-  let tmpDir: string | undefined;
+  const tmpDir = mkdtempSync(join(tmpdir(), "landstrip-run-"));
+  const sockPath = join(tmpDir, "monitor.sock");
+  const monitor = startSilentMonitor(sockPath, opts.sandboxLog);
+  const onSigInt = () => {};
+  let proc: ReturnType<typeof Bun.spawn> | undefined;
+  const onSigTerm = () => proc?.kill("SIGTERM");
+  process.on("SIGINT", onSigInt);
+  process.on("SIGTERM", onSigTerm);
+
   try {
     if (overlay) {
-      tmpDir = mkdtempSync(join(tmpdir(), "landstrip-overlay-"));
       const overlayPath = join(tmpDir, "overlay.json");
       writeFileSync(overlayPath, `${JSON.stringify(overlay, null, 2)}\n`);
       policyFiles.push(overlayPath);
     }
 
     const landstripBin = Bun.which("landstrip") ?? join(homedir(), ".local", "bin", "landstrip");
-    const args = ["run", ...policyFiles.flatMap((p) => ["-p", p]), "--", ...cmd];
-    const proc = Bun.spawnSync([landstripBin, ...args], {
-      stdio: ["inherit", "inherit", "inherit"],
+    const args = ["run", "--socket", sockPath, ...policyFiles.flatMap((p) => ["-p", p]), "--", ...cmd];
+    proc = Bun.spawn([landstripBin, ...args], {
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
       env: { ...process.env, LANDSTRIP_SANDBOXED: "1" },
     });
-    process.exit(proc.exitCode ?? 1);
+    const exitCode = await proc.exited;
+    monitor.stop(true);
+    rmSync(tmpDir, { recursive: true, force: true });
+    process.exit(exitCode);
   } finally {
-    if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+    process.off("SIGINT", onSigInt);
+    process.off("SIGTERM", onSigTerm);
+    monitor.stop(true);
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main) void main();
