@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureDcgConfig, fields, render } from "./setup.ts";
+import { ensureDcgConfig, fields, installSandboxShims, render } from "./setup.ts";
 
 test("settings template fields and render", () => {
   const t = readFileSync(new URL("../templates/settings.json.mustache", import.meta.url), "utf8");
@@ -41,6 +41,20 @@ test("ensureDcgConfig seeds missing target and preserves existing config", () =>
     writeFileSync(target, '[packs]\nenabled = ["custom.pack"]\n');
     assert.equal(ensureDcgConfig(template, target), false);
     assert.equal(readFileSync(target, "utf8"), '[packs]\nenabled = ["custom.pack"]\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("installSandboxShims writes executable sandbox-run and pi shims", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-setup-shims-"));
+  try {
+    installSandboxShims("/repo/pi-config", dir);
+    const sr = readFileSync(join(dir, "sandbox-run"), "utf8");
+    const pi = readFileSync(join(dir, "pi"), "utf8");
+    assert.ok(sr.includes('/repo/pi-config/scripts/sandbox-run.ts" "$@"'));
+    assert.ok(pi.includes("--passthrough --wrap-target pi --self-shim"));
+    assert.ok(pi.includes("--sandbox-profile pi"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,45 @@
+{
+  "filesystem": {
+    "allowWrite": [
+      ".",
+      "/tmp",
+      "/dev/null",
+      "~/.cache",
+      "~/.bun/install/cache",
+      "~/.npm",
+      "~/.cargo",
+      "~/go/pkg/mod"
+    ],
+    "allowRead": ["**/.env.example"],
+    "denyRead": ["**/.env", "**/.env.*"],
+    "denyWrite": ["**/.env", "**/.env.*"],
+    "denyReadAlways": [
+      "~/.ssh",
+      "~/.aws",
+      "~/.gnupg",
+      "~/.kube",
+      "~/.netrc",
+      "~/.npmrc",
+      "~/.config/gh"
+    ],
+    "denyWriteAlways": [
+      "~/.ssh",
+      "~/.aws",
+      "~/.gnupg",
+      "~/.kube",
+      "~/.netrc",
+      "~/.npmrc",
+      "~/.config/gh",
+      "~/.config/dcg",
+      "~/.local/share/dcg",
+      "~/.config/landstrip",
+      ".git/hooks",
+      ".git/config"
+    ]
+  },
+  "network": {
+    "allowNetwork": true,
+    "allowLocalBinding": true,
+    "allowUnixSockets": []
+  }
+}
