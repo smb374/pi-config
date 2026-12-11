@@ -112,6 +112,14 @@ test("buildOverlay builds minimal overlay, auto-allows Wayland socket, and valid
     },
   });
 
+  assert.deepEqual(
+    buildOverlay(
+      { rw: [], ro: [], ssh: false, podman: false, noWayland: true },
+      { DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/42/bus,guid=abc" },
+    ),
+    { network: { allowUnixSockets: ["/run/user/42/bus"] } },
+  );
+
   assert.throws(() => buildOverlay({ rw: [], ro: [], ssh: true, podman: false, noWayland: true }, {}), /SSH_AUTH_SOCK/);
   assert.throws(
     () => buildOverlay({ rw: [], ro: [], ssh: false, podman: true, noWayland: true }, {}),
@@ -199,6 +207,17 @@ test.skipIf(!HAS_LANDSTRIP)("live landstrip enforces base + pi policies, --rw ov
       ],
     );
     assert.equal(shm.exitCode, 0, shm.stderr.toString());
+
+    // Session bus is reachable through landstrip's secrets-only xdg-dbus-proxy (gh keyring).
+    const bus = runInSandbox(
+      [],
+      [
+        "python3",
+        "-c",
+        'import socket,os;s=socket.socket(socket.AF_UNIX);s.connect(os.environ["DBUS_SESSION_BUS_ADDRESS"].split("path=")[1]);s.sendall(b"\\0AUTH EXTERNAL "+str(os.getuid()).encode().hex().encode()+b"\\r\\n");print(s.recv(9))',
+      ],
+    );
+    assert.ok(bus.stdout.toString().includes("OK"), bus.stderr.toString());
 
     // .env.example readable, .env blocked, late .env.local write blocked.
     const envExample = runInSandbox(

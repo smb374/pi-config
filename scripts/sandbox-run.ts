@@ -115,6 +115,8 @@ export function buildOverlay(
       else if (runtime) allowUnixSockets.push(join(runtime, wayland));
     }
   }
+  const bus = env.DBUS_SESSION_BUS_ADDRESS?.match(/unix:path=([^,;]+)/)?.[1];
+  if (bus) allowUnixSockets.push(bus);
   if (opts.ssh) {
     const sock = env.SSH_AUTH_SOCK?.trim();
     if (!sock) throw new Error("--ssh requested, but SSH_AUTH_SOCK is not set");
