@@ -112,6 +112,8 @@ export function buildOverlay(
   if (bus) allowUnixSockets.push(bus);
   const sshSock = env.SSH_AUTH_SOCK?.trim();
   if (sshSock) allowUnixSockets.push(sshSock);
+  const gnupgRuntime = env.XDG_RUNTIME_DIR?.trim();
+  if (gnupgRuntime) allowUnixSockets.push(join(gnupgRuntime, "gnupg", "*"));
   if (opts.podman) {
     const runtime = env.XDG_RUNTIME_DIR?.trim();
     if (!runtime) throw new Error("--podman requested, but XDG_RUNTIME_DIR is not set");

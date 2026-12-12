@@ -86,15 +86,15 @@ test("buildOverlay builds minimal overlay, auto-allows Wayland and SSH sockets, 
     { WAYLAND_DISPLAY: "wayland-0", XDG_RUNTIME_DIR: "/run/user/1000" },
   );
   assert.deepEqual(waylandOnly, {
-    network: { allowUnixSockets: ["/run/user/1000/wayland-0"] },
+    network: { allowUnixSockets: ["/run/user/1000/wayland-0", "/run/user/1000/gnupg/*"] },
   });
 
-  assert.equal(
+  assert.deepEqual(
     buildOverlay(
       { rw: [], ro: [], podman: false, noWayland: true },
-      { WAYLAND_DISPLAY: "wayland-0", XDG_RUNTIME_DIR: "/run/user/1000" },
+      { WAYLAND_DISPLAY: "wayland-0", XDG_RUNTIME_DIR: "/run/user/4242" },
     ),
-    null,
+    { network: { allowUnixSockets: ["/run/user/4242/gnupg/*"] } },
   );
 
   const ov = buildOverlay(
@@ -108,7 +108,12 @@ test("buildOverlay builds minimal overlay, auto-allows Wayland and SSH sockets, 
       allowRead: ["/opt/ro"],
     },
     network: {
-      allowUnixSockets: ["/run/user/1000/wayland-0", "/tmp/ssh.sock", "/run/user/1000/podman/podman.sock"],
+      allowUnixSockets: [
+        "/run/user/1000/wayland-0",
+        "/tmp/ssh.sock",
+        "/run/user/1000/gnupg/*",
+        "/run/user/1000/podman/podman.sock",
+      ],
     },
   });
 
