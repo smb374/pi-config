@@ -30,7 +30,8 @@
     "denyWrite": ["**/.env", "**/.env.*"],
     "denyReadAlways": [
       "~/.aws",
-      "~/.gnupg",
+      "~/.gnupg/private-keys-v1.d",
+      "~/.gnupg/secring.gpg",
       "~/.kube",
       "~/.netrc",
       "~/.npmrc"
