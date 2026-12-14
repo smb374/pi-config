@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/smb374/pi-config/main/install.sh | 
 5. Installs the portable skills of [smb374/agent-skills](https://github.com/smb374/agent-skills) to `~/.agents/skills` if `~/.agents/skills/handoff/scripts/fill.py` is missing (asks before running its installer). Without `npx`, it passes `--no-vendor` and skips the vendor skills. To update the skills, run the agent-skills installer yourself with `--force`.
 6. Installs [Worktrunk](https://worktrunk.dev) (`wt`) to `~/.local/bin` if `wt` is missing (asks first). Run `wt config shell install` yourself if you want `wt switch` to change directories.
 7. Installs [dcg](https://dcg-tool.com) to `~/.local/bin` if `dcg` is missing (asks first, passing `--no-configure --verify` so `extensions/dcg/index.ts` wires it into pi) and seeds `~/.config/dcg/config.toml` from `templates/dcg.config.toml` if missing. Run `dcg install` yourself if you want hooks for other coding agents.
-8. Installs native [landstrip](https://github.com/landstrip/landstrip) to `~/.local/bin` if missing (asks first, SHA-256 verified), seeds `~/.config/landstrip/{base,pi}.json` from `templates/landstrip/` if missing, and writes `~/.local/bin/sandbox-run` and `~/.local/bin/pi` shims so `pi` runs sandboxed by default (pass `--no-sandbox` for unsandboxed runs, `--rw DIR`, `--podman`).
+8. On Linux, installs [sandbox-run](https://github.com/smb374/sandbox-run) if `sandbox-run` is missing (asks first), which installs native [landstrip](https://github.com/landstrip/landstrip) (SHA-256 verified), `~/.local/bin/sandbox-run`, `~/.local/bin/pi`, and `~/.config/landstrip/{base,pi}.json` so `pi` runs sandboxed by default (pass `--no-sandbox` for unsandboxed runs, `--rw DIR`, `--containers`).
 
 Then start `pi` and log in with `/login`. Edit `enabledModels` (`provider/model` list) in `settings.json` by hand; see `extensions/loopback-mcp/README.md` for `loopbackMcp`.
 
@@ -29,20 +29,19 @@ Rerun the install command (or `just setup`) to update. Develop with `just` (`jus
 
 ## Sandbox
 
-Setup installs `~/.local/bin/pi` and `~/.local/bin/sandbox-run` (make sure `~/.local/bin` precedes `~/.bun/bin` on `PATH`). Running `pi` uses `landstrip` with `~/.config/landstrip/base.json` and `pi.json` automatically:
+On Linux, setup installs [sandbox-run](https://github.com/smb374/sandbox-run) (`~/.local/bin/pi` and `~/.local/bin/sandbox-run`; make sure `~/.local/bin` precedes `~/.bun/bin` on `PATH`). Running `pi` uses `landstrip` with `~/.config/landstrip/base.json`, `pi.json`, and `local.json` (if present, for per-machine overrides):
 
 ```sh
 pi                              # sandboxed Pi session (all normal pi flags work)
 pi --rw ../other-repo           # grant write access to an extra directory
 pi --ro /some/dir               # grant read access to an extra directory
-pi --podman                     # expose $XDG_RUNTIME_DIR/podman/podman.sock
-pi --no-wayland                 # block the Wayland clipboard socket
+pi --containers                 # expose podman/docker container sockets
 pi --sandbox-policy extra.json  # merge an extra landstrip policy file
 pi --sandbox-log denials.jsonl  # write landstrip denial reports to a JSONL file
 pi --no-sandbox                 # bypass landstrip (e.g. when editing ~/.pi/agent)
 ```
 
-Use `sandbox-run` for other coding agents or commands with the shared `base.json` policy:
+Use `sandbox-run` for other coding agents or commands with the shared `base.json` policy (see [smb374/sandbox-run](https://github.com/smb374/sandbox-run) for full usage):
 
 ```sh
 sandbox-run -- claude
@@ -54,8 +53,8 @@ sandbox-run --rw ../shared-lib -- codex
 | Path                                                      | What it does                                                                                                                                                                                                                                                                                                             |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `install.sh`                                              | Downloads `scripts/setup.ts` and runs it with bun.                                                                                                                                                                                                                                                                       |
-| `scripts/`                                                | `setup.ts` installer, `sandbox-run.ts` (`landstrip` launcher), and their tests.                                                                                                                                                                                                                                           |
-| `templates/`                                              | Starter config templates (`settings.json.mustache`, `dcg.config.toml`, `landstrip/{base,pi}.json`, `systemd/cbmem.{socket,@.service}`) applied by `scripts/setup.ts`.                                                                                                                                               |
+| `scripts/`                                                | `setup.ts` installer and its tests.                                                                                                                                                                                                                                                                                      |
+| `templates/`                                              | Starter config templates (`settings.json.mustache`, `dcg.config.toml`, `systemd/cbmem.{socket,@.service}`) applied by `scripts/setup.ts`.                                                                                                                                                                                |
 | `AGENTS.md`                                               | Global rules for the agent.                                                                                                                                                                                                                                                                                              |
 | `agents/`                                                 | Subagent definitions.                                                                                                                                                                                                                                                                                                    |
 | `profiles/`                                               | Model profiles for subagents (`/subagents:profile:use <name>`).                                                                                                                                                                                                                                                          |

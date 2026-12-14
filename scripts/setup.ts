@@ -1,17 +1,7 @@
 #!/usr/bin/env bun
 // Sets up pi and codebase-memory-mcp from this repo's main branch.
 // Usage: bun scripts/setup.ts [--values values.json]
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -192,70 +182,11 @@ async function setupDcg() {
   if (ensureDcgConfig(join(DIR, "templates", "dcg.config.toml"), target)) console.log("Wrote", target);
 }
 
-// Installs ~/.local/bin/sandbox-run and ~/.local/bin/pi shims pointing at scripts/sandbox-run.ts.
-export function installSandboxShims(repoDir: string, binDir: string) {
-  mkdirSync(binDir, { recursive: true });
-  const script = join(repoDir, "scripts", "sandbox-run.ts");
-  const sandboxRun = join(binDir, "sandbox-run");
-  const piShim = join(binDir, "pi");
-  writeFileSync(sandboxRun, `#!/usr/bin/env bash\nexec bun "${script}" "$@"\n`);
-  writeFileSync(
-    piShim,
-    `#!/usr/bin/env bash\nexec bun "${script}" --passthrough --wrap-target pi --self-shim "$0" --sandbox-profile pi "$@"\n`,
-  );
-  chmodSync(sandboxRun, 0o755);
-  chmodSync(piShim, 0o755);
-}
-
-const LANDSTRIP_TARGET = (
-  {
-    "linux-x64": "linux-x64",
-    "linux-arm64": "linux-arm64",
-    "darwin-arm64": "darwin-arm64",
-    "darwin-x64": "darwin-x64",
-  } as Record<string, string>
-)[`${process.platform}-${process.arch}`];
-
-// Installs native landstrip release tarball (SHA-256 verified), seeds policies, and installs shims.
-async function setupLandstrip() {
-  if (!Bun.which("landstrip") && !existsSync(join(BIN, "landstrip")) && LANDSTRIP_TARGET) {
-    const release = (await (
-      await fetch("https://api.github.com/repos/landstrip/landstrip/releases/latest")
-    ).json()) as {
-      tag_name?: string;
-    };
-    const tag = release.tag_name;
-    if (!tag) throw new Error("Could not resolve latest landstrip release");
-    const asset = `landstrip-${tag}-${LANDSTRIP_TARGET}.tar.gz`;
-    const url = `https://github.com/landstrip/landstrip/releases/download/${tag}/${asset}`;
-    console.log(`landstrip is missing. Latest release: ${url}`);
-    if (confirm("Download, verify SHA-256, and install to ~/.local/bin/landstrip?")) {
-      const tmp = mkdtempSync(join(tmpdir(), "pi-setup-landstrip-"));
-      try {
-        const tarPath = join(tmp, asset);
-        const [tarRes, shaRes] = await Promise.all([fetch(url), fetch(`${url}.sha256`)]);
-        if (!tarRes.ok || !shaRes.ok) throw new Error(`landstrip download failed (${tarRes.status}/${shaRes.status})`);
-        const bytes = new Uint8Array(await tarRes.arrayBuffer());
-        const expected = (await shaRes.text()).trim().split(/\s+/)[0];
-        const actual = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-        if (actual !== expected) throw new Error(`landstrip SHA-256 mismatch: expected ${expected}, got ${actual}`);
-        await Bun.write(tarPath, bytes);
-        run(["tar", "-xzf", tarPath, "-C", tmp]);
-        mkdirSync(BIN, { recursive: true });
-        copyFileSync(join(tmp, "landstrip"), join(BIN, "landstrip"));
-        chmodSync(join(BIN, "landstrip"), 0o755);
-      } finally {
-        rmSync(tmp, { recursive: true, force: true });
-      }
-    }
-  }
-  const configHome = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  for (const name of ["base.json", "pi.json"]) {
-    const target = join(configHome, "landstrip", name);
-    if (ensureDcgConfig(join(DIR, "templates", "landstrip", name), target)) console.log("Wrote", target);
-  }
-  installSandboxShims(DIR, BIN);
-  console.log("Installed sandbox-run and pi shims in", BIN);
+// Installs landstrip, sandbox-run, policies, and the pi shim from smb374/sandbox-run (Linux only).
+async function setupSandbox() {
+  if (process.platform !== "linux") return;
+  if (Bun.which("sandbox-run") || existsSync(join(BIN, "sandbox-run"))) return;
+  await installer("sandbox-run", "https://raw.githubusercontent.com/smb374/sandbox-run/main/install.sh", ["--yes"]);
 }
 
 if (import.meta.main) {
@@ -268,6 +199,6 @@ if (import.meta.main) {
   await setupSkills();
   await setupWt();
   await setupDcg();
-  await setupLandstrip();
+  await setupSandbox();
   console.log("Done. Run `pi`, then `/login`.");
 }
