@@ -1,21 +1,21 @@
 {
   "scout": {
-    "model": "opencode-go/gpt-6-luna"
+    "model": "opencode-go/deepseek-v4.1-flash"
   },
   "researcher": {
-    "model": "anthropic/claude-sonnet-5-5"
+    "model": "opencode-go/glm-5.3-flash"
   },
   "worker": {
-    "model": "anthropic/claude-sonnet-5-5"
+    "model": "opencode-go/muse-ember-1.1"
   },
   "reviewer": {
     "model": "openai-codex/gpt-6.2-sol"
   },
   "indepth-reviewer": {
-    "model": "anthropic/claude-opus-5-5"
+    "model": "openai-codex/gpt-6.3-astra",
+    "thinking": "medium"
   },
   "oracle": {
-    "model": "anthropic/claude-opus-5-5"
+    "model": "openai-codex/gpt-6.3-astra"
   }
 }
-
