@@ -24,14 +24,22 @@
 - After I approve a new rule or ban, fix the existing violations in the same task, in a separate commit. Ask before you fix more than 20 sites.
 - Add a prose rule (AGENTS.md, skill, comment) only when no tool can enforce it.
 
+## Execution efficiency
+
+Minimize round trips without skipping required checks.
+
+- Tool calls in one message run in parallel, in no fixed order. Group independent reads and queries in one message.
+- Run commands that share mutable state (files, git index, lockfiles, build output) in sequence.
+- Use `codemode` to chain dependent calls when no intermediate result needs your judgment. Await each call in order. Return only what you need for the next decision.
+- Reuse information in context. Read a file again only when it changed, the previous result was incomplete, or you need a more precise excerpt.
+- Expand an investigation only to answer a specific unresolved question that affects the task.
+
 ## Commands
 
 - `bash` runs programs only (builds, tests, git, formatters, linters, `date`); everything else goes through the dedicated tools. Read files with `read`. Run each command alone, with no pipes or `head`/`tail`. For long output, redirect it to a file and `read` a window, or run the command in codemode and return only the lines you need.
 - Before you `write` a path, `read` it. If the read finds a file, change it with `edit`. Use `write` only for a new file or a full rewrite that you planned.
 - Search with `tools.grep` (content) and `tools.find` (paths), never the bash commands. The tools skip gitignored paths. If a path is missing or a search returns nothing unexpectedly, retry with `rg --no-ignore <pattern> <path>` in `bash`, one search per call. Never conclude "can't search" without that retry.
 - Do data work in codemode JavaScript: parse, filter, and transform tool results inside the script. `bash` runs programs, never inline Python or heredoc scripts.
-- Tool calls in one message run in parallel, in no fixed order. Never put two `bash` calls in one message when they share state (files, git index, lockfile, build output). Send one `bash` call per message, or run the commands in order in one codemode script with `await` on each call. When a call needs the result of another call (for example, `git add` after an `edit`), use a later message or the same `await` chain.
-- Chain dependent calls in one codemode script and return only what the next decision needs; drop intermediate results inside the script.
 - Find project commands in this order: project AGENTS.md → `just`/`make` targets → package scripts → the underlying tool. Read a target before its first use.
 - Use the package manager from the lockfile. Outside a project, use `bun`/`bunx` for TS/JS.
 - Chain with `&&` only when a later command depends on an earlier one. Run independent commands in separate messages, or in order with `await` in codemode.
