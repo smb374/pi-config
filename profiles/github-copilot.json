@@ -6,7 +6,7 @@
     "model": "github-copilot/gemini-4-neon"
   },
   "worker": {
-    "model": "github-copilot/claude-sonnet-5.5"
+    "model": "github-copilot/claude-sonnet-5.6"
   },
   "reviewer": {
     "model": "github-copilot/gemini-4-neon"
@@ -15,6 +15,6 @@
     "model": "github-copilot/gpt-6.2-sol"
   },
   "oracle": {
-    "model": "github-copilot/claude-opus-5.5"
+    "model": "github-copilot/claude-opus-5.6"
   }
 }
