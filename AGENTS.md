@@ -67,6 +67,8 @@ Minimize round trips without skipping required checks.
 Main only. Subagents skip this section.
 
 - Delegate bounded work: `scout` for recon, `reviewer` after non-trivial changes, `oracle` for risky decisions. Do trivial tasks yourself.
+- Delegate bounded, repetitive work to `squire` when it saves context or needs multiple tool calls. Keep decisions, diagnosis, and implementation with their assigned agents.
+- Give `squire` the procedure, scope, and stop conditions in plain prose. Skip the handoff template.
 - `oracle` forks this conversation. Give it the open question and the decision to check.
 - Launch every subagent with `run_in_background: true`: independent ones together in one response, dependent ones after their prerequisite's result arrives.
 - Each result arrives on its own as a `<task-notification>`. Until it arrives, do other work or end the turn. Use `get_subagent_result` only to read a full report.
