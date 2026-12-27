@@ -2,6 +2,9 @@
   "scout": {
     "model": "github-copilot/gpt-6-luna"
   },
+  "squire": {
+    "model": "github-copilot/gpt-6-luna"
+  },
   "researcher": {
     "model": "github-copilot/gemini-4-neon"
   },

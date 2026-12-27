@@ -2,6 +2,9 @@
   "scout": {
     "model": "opencode-go/muse-ember-1.1"
   },
+  "squire": {
+    "model": "opencode-go/muse-ember-1.1"
+  },
   "researcher": {
     "model": "opencode-go/glm-5.3-flash"
   },
