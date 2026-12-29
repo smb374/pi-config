@@ -25,6 +25,8 @@ Then start `pi` and log in with `/login`. Edit `enabledModels` (`provider/model`
 
 Rerun the install command (or `just setup`) to update. Develop with `just` (`just --list`); `just check` runs format, lint, typecheck, and tests. Install dev dependencies with `bun install`.
 
+The template lists pi packages without versions, so a fresh install gets the latest of each. Setup does not upgrade installed packages; run `pi update --extensions` for that. Read the `@gotgenes/pi-permission-system` changelog after an update, because its major versions change how rules match.
+
 `extensions/footer/` replaces pi's footer. Do not add packages that set their own footer (for example `@yorch/pi-statusbar`), or one will override the other. Do not add `footer` to the pi-slate surfaces in `pi-slate.json` for the same reason.
 
 ## Sandbox
