@@ -107,11 +107,16 @@ export function shortenPath(cwd: string, home = process.env.HOME): string {
 const STATUS_TOKEN =
   /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|(?:\x1b[P\]X^_]|[\x90\x9d\x98\x9e\x9f])[\s\S]*?(?:\x07|\x1b\\|\x9c|$)|\x1b[@-Z\\_]|[\u0000-\u001f\u007f-\u009f]/g;
 const SGR = /^(?:\x1b\[|\x9b)[0-9;:]*m$/;
-function cleanStatus(theme: Theme, text: string): string {
+// The footer joins statuses itself, so drop separators that an extension puts at either end of its own.
+const SEPARATORS = "|│┃¦·";
+const EDGE = `(?:(?:\\x1b\\[|\\x9b)[0-9;:]*m|[ ${SEPARATORS}])+`;
+const EDGES = new RegExp(`^${EDGE}|${EDGE}$`, "g");
+const EDGE_CHARS = new RegExp(`[ ${SEPARATORS}]`, "g");
+export function cleanStatus(theme: Theme, text: string): string {
   const s = text
     .replace(STATUS_TOKEN, (t) => (SGR.test(t) ? t : " "))
     .replace(/ {2,}/g, " ")
-    .trim();
+    .replace(EDGES, (edge) => edge.replace(EDGE_CHARS, ""));
   if (!s || !visibleWidth(s)) return "";
   return /\x1b\[|\x9b/.test(s) ? `${s}\x1b[0m` : theme.fg("muted", s);
 }

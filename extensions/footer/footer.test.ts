@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 
-import { fmtTokens, renderFooter, shortenPath } from "./index.ts";
+import { cleanStatus, fmtTokens, renderFooter, shortenPath } from "./index.ts";
 
 const plainTheme = { fg: (_color: string, text: string) => text } as unknown as Theme;
 
@@ -18,6 +18,15 @@ test("shortenPath trims parent dirs to 1 char (2 if dot-prefixed) and keeps base
   expect(shortenPath("/home/user/work/canonical/pi-agent", home)).toBe("~/w/c/pi-agent");
   expect(shortenPath("/home/other/.config/nvim", home)).toBe("/h/o/.c/nvim");
   expect(shortenPath("/home/user/.pi/agent/", home)).toBe("~/.p/agent");
+});
+
+test("cleanStatus drops separators at both ends, keeps inner ones and colours", () => {
+  for (const sep of ["|", "│", "┃", "¦", "·"]) {
+    expect(cleanStatus(plainTheme, `${sep} a ${sep} b ${sep}`)).toBe(`a ${sep} b`);
+  }
+  expect(cleanStatus(plainTheme, "│ | today")).toBe("today");
+  expect(cleanStatus(plainTheme, " │ ")).toBe("");
+  expect(cleanStatus(plainTheme, "\x1b[2m│\x1b[22m today")).toBe("\x1b[2m\x1b[22mtoday\x1b[0m");
 });
 
 test("renderFooter aligns 2-space padding, omits branch, formats model string, and places statuses on L1", () => {
