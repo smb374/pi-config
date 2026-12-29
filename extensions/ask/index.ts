@@ -31,6 +31,7 @@ export default function (pi: ExtensionAPI) {
             requestRender: () => tui.requestRender(),
             done,
           }),
+        { blocked: { kind: "question", message: params.questions[0]?.question ?? NAME } },
       );
       return toToolResult(result ?? { answers: [], cancelled: true });
     },
