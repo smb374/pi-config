@@ -21,7 +21,6 @@ You are **main**. You write the briefs, the tests, and the code, and you commit.
 - **Unit**: one unit of work. It is a Ticket, or a Feature or Task that has no Tickets.
 - **Parent**: a Feature or Task that has Tickets. Work starts from its Tickets.
 - **Decision unit**: a unit whose result is a choice, not code.
-- **Epic values**: the comment on the Epic that holds the settings of this run (step 1).
 - **Work directory** `<work-dir>`: `/tmp/<project>-epic-<n>/`, where `<project>` is the repo directory name.
 - **Brief directory** `<brief-dir>`: `<work-dir>/<unit>-<k>/` for commit `<k>` of a unit. It holds the patches, the gate output, and the review reports.
 - **Base**: HEAD before the work on a commit starts.
@@ -30,27 +29,20 @@ You are **main**. You write the briefs, the tests, and the code, and you commit.
 
 1. Read `docs/agents/issue-tracker.md`, `docs/agents/issue-types.md`, and the contribution rules of the repo. If the tracker file is missing, tell the user to run `/skill:setup-project`, and stop.
 2. Fetch the Epic, all its descendants, their comments, and their `blocked_by` edges. Read the designs that the Epic cites.
-3. If the Epic already has an Epic values comment, this run continues earlier work. Switch to its branch, skip the closed units, and go to step 2.
-4. Require a clean tree: `git status --porcelain` prints nothing. Otherwise, tell the user and stop.
-5. Draft the Epic values, and show them to the user. Take the gates and the closing duties from the Epic, the designs, and the repo. Do not guess them.
+3. Require a clean tree: `git status --porcelain` prints nothing. Otherwise, tell the user and stop.
+4. Collect the settings of the run from the Epic, its descendants, the designs, and the repo docs. Do not guess them.
+   - **Branch and PR**: the branch name, and the unit after which the draft PR opens.
+   - **Order**: the units in the `blocked_by` order, with Tickets under their parent.
+   - **Gate**: the command that each commit must pass.
+   - **Conditional gates**: each command that applies only under a condition, with the condition.
+   - **Closing duties**: what an issue needs before it closes, with the source.
+5. Look for a local branch, a remote branch, or an open PR that names the Epic. If one exists, this run continues earlier work. Switch to the branch, skip the closed units, and go to step 2.
+6. Show the settings to the user in the chat, and wait for approval. If a later session cannot find a setting in an issue, a design, or a repo doc, propose an edit to the Epic body that adds it. Do not post the settings as a comment, because a second copy can become out of date.
+7. After the user approves, make the approved edit to the Epic body, and create the branch from the default branch.
 
-   ```markdown
-   ## Epic values
+Use one PR for an Epic. Use more than one only when the user asks for it or approves it. Then the Epic body lists each PR with its units. Start the branch of the next PR after the user merges the previous PR.
 
-   This Epic uses the `epic-flow` skill.
-
-   - **Branch and PR:** `<branch>`, one PR. It opens as a draft after <first unit>.
-   - **Order:** <units in the `blocked_by` order, with Tickets under their parent>
-   - **Gate:** `<command>`
-   - **Conditional gates:** `<command>` when <condition>, or None
-   - **Closing duties:** <what an issue needs before it closes, with its source>, or None
-   ```
-
-6. After the user approves, post the comment, and create the branch from the default branch.
-
-Use one PR for an Epic. Use more than one only when the user asks for it or approves it. Then the Branch and PR value lists each PR with its units. Start the branch of the next PR after the user merges the previous PR.
-
-Completion criterion: the Epic values comment exists, and the branch is checked out.
+Completion criterion: the branch is checked out, and each setting is in an issue, a design, or a repo doc.
 
 ## 2. Brief
 
@@ -120,7 +112,7 @@ Do at most 2 fix rounds for each commit. If a counted finding remains after roun
 1. Commit with the convention of the repo, and refer to the unit. Push the branch. Do not force the push.
 2. After the first unit of a PR, open the draft with `gh pr create --draft`. The body of the last PR of the Epic has `Closes #<epic>`. The body of an earlier PR has `Refs #<epic>`.
 3. If the unit has more commits in the split, go to step 3.
-4. Do each closing duty of the Epic values.
+4. Do each closing duty that the Epic, its designs, or the repo docs require.
 5. Post the closing report on the unit, then close it:
    - the commit SHAs and the PR;
    - what changed;

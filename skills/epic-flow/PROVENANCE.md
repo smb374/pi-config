@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | Class: workflow-process. Shape: inline guidance, because each run needs every step | the process comments | adopted |
 | User-only, because the flow pushes, posts, and closes issues | the sibling flow skills | adopted |
-| The values of an Epic live in one comment, so that a new session can continue | the process comments | adopted |
+| The settings of an Epic live in one comment | user decision: the skill holds the process, and the issues, designs, and repo docs hold the settings | rejected |
 | The brief sets the number of commits, with no fixed limit | #94 took three commits against a limit of two | adopted |
 | Each fix gets a re-review of the failed axes | #138 closed with no second review | adopted |
 | The review of the whole PR is offered, and the user decides | user decision | adopted |
