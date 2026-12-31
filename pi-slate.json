@@ -16,7 +16,12 @@
   "focused": false,
   "shortcuts": {
     "sidebar": "f8",
-    "copy-prompt": false,
-    "select-all": false
+    "copy-prompt": "ctrl+s",
+    "select-all": "ctrl+a",
+    "clear-prompt": "ctrl+c"
+  },
+  "sidebarTokenDetails": true,
+  "sidebarSections": {
+    "mcp": true
   }
 }
