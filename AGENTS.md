@@ -45,6 +45,8 @@ Minimize round trips without skipping required checks.
 - Chain with `&&` only when a later command depends on an earlier one. Run independent commands in separate messages, or in order with `await` in codemode.
 - Get the date from `date` when you have `bash`.
 - Call MCP tools through `codemode`; find them with `searchTools()`.
+- To search the web, use `web_search_exa` from Exa MCP.
+- If Exa MCP is unavailable or fails to connect and you know the site but not the page, use `web_fetch` to read its `/llms.txt` or `/sitemap.xml`. Then fetch the page you need.
 
 ## Classifiers
 
